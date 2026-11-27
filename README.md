@@ -116,7 +116,7 @@ O terminal mostra uma URL pública (ex.: `https://xxxx.trycloudflare.com`) que v
 
 O Vercel tem suporte nativo a Express, então o servidor continua o mesmo. Como o filesystem do serverless é temporário, o banco vai para o **Turso** (SQLite remoto, plano gratuito).
 
-1. Crie uma conta gratuita em [turso.tech](https://turso.tech), crie um banco e copie a **URL** e o **token**.
+1. Crie uma conta gratuita em [turso.tech](https://turso.tech), crie um banco (escolha o motor **libSQL**, usado pelo `@libsql/client`) e copie a **URL** e o **token**. Na tela de criação basta o nome (ex.: `fluxo-financas`) e a região mais próxima; o token é gerado depois, na página do banco.
 2. Importe `https://github.com/jeffersonluizsants/fluxo-financas.git` no [Vercel](https://vercel.com/new). Ele detecta o Express automaticamente (`vercel.json` já configurado).
 3. Em **Settings → Environment Variables**, adicione:
 

@@ -61,7 +61,8 @@ async function createLocalDb(file) {
 }
 
 async function createRemoteDb() {
-  const { createClient } = await import('@libsql/client')
+  // No Vercel use o subpath /web: ele fala HTTP, sem WebSocket nem módulo nativo.
+  const { createClient } = await import('@libsql/client/web')
   const client = createClient({
     url: process.env.TURSO_DATABASE_URL,
     authToken: process.env.TURSO_AUTH_TOKEN,
