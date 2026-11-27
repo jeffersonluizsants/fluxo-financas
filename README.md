@@ -4,6 +4,11 @@ Aplicação web para organizar a vida financeira em um só lugar: lançamentos d
 
 Interface em português (pt-BR), moeda em Real (R$), tema claro e escuro, **contas de usuário com dados salvos no servidor** — cada pessoa acessa seus próprios dados de qualquer dispositivo. Inclui ainda **modo privacidade** (oculta valores e dados pessoais com um clique) e um **assistente financeiro** que analisa seus lançamentos e responde perguntas.
 
+## Documentação
+
+- **[Manual do usuário](docs/MANUAL.md)** — como criar conta, lançar movimentações, usar grupos, previsão, assistente, privacidade e backups.
+- **[Documentação técnica](docs/TECNICO.md)** — arquitetura, API, variáveis de ambiente, banco de dados e deploy na Vercel + Turso.
+
 ---
 
 ## Funcionalidades
@@ -25,7 +30,7 @@ Interface em português (pt-BR), moeda em Real (R$), tema claro e escuro, **cont
 
 ### Grupos de gastos
 - Grupos de despesa e de receita com emoji e cor.
-- Orçamento mensal por grupo com barra de consumo (atenção a partir de 90%, alerta de estouro).
+- Orçamento mensal por grupo com barra de consumo (atenção a partir de 80%, alerta de estouro).
 - Visão geral do orçamento do mês.
 
 ### Previsão financeira
@@ -52,7 +57,7 @@ Interface em português (pt-BR), moeda em Real (R$), tema claro e escuro, **cont
 - Responde perguntas como “onde posso economizar?”, “como estão meus orçamentos?” e “como será meu saldo em 6 meses?”.
 - Mostra uma **análise automática do mês** com alertas de orçamento estourado, gastos não prioritários e projeção de saldo.
 - Funciona de duas formas:
-  - **Com IA** (quando o administrador configura uma chave): respostas geradas por um modelo compatível com a API da OpenAI.
+  - **Com IA** (quando o administrador configura uma chave): respostas geradas pelo Google Gemini (camada compatível com a API da OpenAI).
   - **Sem chave**: respostas geradas por uma análise local determinística — o assistente continua útil e offline.
 - O modo privacidade também mascara os valores nas respostas do assistente.
 
@@ -128,9 +133,9 @@ O Vercel tem suporte nativo a Express, então o servidor continua o mesmo. Como 
 | `AI_API_KEY` | sua chave do Google AI Studio |
 | `AI_MODEL` | `gemini-3.5-flash-lite` |
 
-4. Faça o deploy. O endereço será `https://fluxo-financas.vercel.app`.
+4. Faça o deploy. O endereço final aparece no painel do projeto (por exemplo, `https://fluxo-financas.vercel.app`) — ele é fixo, gratuito e não exige domínio próprio.
 
-O mesmo código continua funcionando localmente: sem `TURSO_DATABASE_URL`, ele usa o SQLite em `data/fluxo.db`. O build no Vercel gera a interface em `public/` (o `dist/` é usado localmente).
+O mesmo código continua funcionando localmente: sem `TURSO_DATABASE_URL`, ele usa o SQLite em `data/fluxo.db`. O build no Vercel gera a interface em `public/` (o `dist/` é usado localmente). Detalhes e verificação pós-deploy em [docs/TECNICO.md](docs/TECNICO.md#7-deploy-na-vercel--turso).
 
 > Se a chave da IA foi exposta, gere outra no Google AI Studio e use a nova no Vercel.
 
@@ -311,11 +316,15 @@ src/
 └── styles/                 # tema, layout, páginas, autenticação e assistente
 server/
 ├── index.js                # API, autenticação e entrega do build
+├── start.js                # ponto de entrada (carrega .env e escuta a porta)
 ├── auth.js                 # hash de senha e sessões
 ├── db.js                   # esquema SQLite
 ├── seed.js                 # estado inicial de contas novas
 ├── validate.js             # validação do estado recebido
 └── assistant.js            # análise financeira, insights e integração com IA
+docs/
+├── MANUAL.md               # manual do usuário
+└── TECNICO.md              # arquitetura, API e deploy
 ```
 
 ---
