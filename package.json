@@ -15,6 +15,7 @@
     "serve": "npm run build && npm start",
     "share": "npx -y cloudflared tunnel --url http://localhost:3001 --no-autoupdate",
     "tunnel": "node scripts/tunnel.mjs",
+    "link": "npx -y localtunnel --port 3001 --subdomain fluxo-financas-app",
     "online": "npm run build && concurrently -k -n servidor,tunel -c cyan,magenta \"node server/index.js\" \"npm run share\"",
     "preview": "vite preview"
   },

@@ -96,11 +96,22 @@ npm run online
 
 O terminal mostra uma URL pública (ex.: `https://xxxx.trycloudflare.com`) que você pode enviar para outras pessoas. É a forma mais rápida de testar com alguém em outra rede.
 
-> O túnel **temporário** muda de endereço quando o processo é encerrado e depende do seu computador ligado. Para um endereço fixo e disponível 24h, use o Render abaixo.
+> O túnel **temporário** muda de endereço quando o processo é encerrado e depende do seu computador ligado.
+
+### Sem domínio e sem custo: opções
+
+| Opção | URL | depende do PC? | detalhe |
+|---|---|---|---|
+| `npm run share` (Cloudflare) | `https://xxxx.trycloudflare.com` | sim | Sem aviso aos visitantes, mas o endereço muda ao reiniciar |
+| `npm run link` (localtunnel) | `https://fluxo-financas-app.loca.lt` | sim | Endereço fixo, mas mostra uma página de aviso antes de abrir |
+| Túnel nomeado (`npm run tunnel`) | `https://nome.seudominio.com` | sim | Exige um domínio próprio |
+| Render (abaixo) | `https://fluxo-financas.onrender.com` | não | Endereço fixo 24/7, mas disco persistente é pago |
+
+> O plano **gratuito do Render não serve para este app**: sem disco persistente, o banco SQLite é apagado a cada deploy. Se o objetivo for 24/7 sem pagar, use uma VM "Always Free" (Oracle Cloud) com Caddy + DuckDNS — posso preparar os scripts.
 
 ---
 
-## Publicando 24/7 no Render (recomendado)
+## Publicando 24/7 no Render (plano pago)
 
 O arquivo `render.yaml` já traz build, start, disco persistente e variáveis de ambiente.
 
