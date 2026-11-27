@@ -105,9 +105,34 @@ O terminal mostra uma URL pública (ex.: `https://xxxx.trycloudflare.com`) que v
 | `npm run share` (Cloudflare) | `https://xxxx.trycloudflare.com` | sim | Sem aviso aos visitantes, mas o endereço muda ao reiniciar |
 | `npm run link` (localtunnel) | `https://fluxo-financas-app.loca.lt` | sim | Endereço fixo, mas mostra uma página de aviso antes de abrir |
 | Túnel nomeado (`npm run tunnel`) | `https://nome.seudominio.com` | sim | Exige um domínio próprio |
-| Render (abaixo) | `https://fluxo-financas.onrender.com` | não | Endereço fixo 24/7, mas disco persistente é pago |
+| **Vercel + Turso (seção abaixo)** | `https://fluxo-financas.vercel.app` | **não** | **Fixo, 24/7 e gratuito** |
+| Render (mais abaixo) | `https://fluxo-financas.onrender.com` | não | Endereço fixo 24/7, mas disco persistente é pago |
 
-> O plano **gratuito do Render não serve para este app**: sem disco persistente, o banco SQLite é apagado a cada deploy. Se o objetivo for 24/7 sem pagar, use uma VM "Always Free" (Oracle Cloud) com Caddy + DuckDNS — posso preparar os scripts.
+> O plano **gratuito do Render não serve para este app**: sem disco persistente, o banco SQLite é apagado a cada deploy. Para 24/7 sem pagar e sem domínio, use **Vercel + Turso**.
+
+---
+
+## Publicando 24/7 e grátis no Vercel
+
+O Vercel tem suporte nativo a Express, então o servidor continua o mesmo. Como o filesystem do serverless é temporário, o banco vai para o **Turso** (SQLite remoto, plano gratuito).
+
+1. Crie uma conta gratuita em [turso.tech](https://turso.tech), crie um banco e copie a **URL** e o **token**.
+2. Importe `https://github.com/jeffersonluizsants/fluxo-financas.git` no [Vercel](https://vercel.com/new). Ele detecta o Express automaticamente (`vercel.json` já configurado).
+3. Em **Settings → Environment Variables**, adicione:
+
+| Variável | Valor |
+|---|---|
+| `TURSO_DATABASE_URL` | `libsql://seu-banco.turso.io` |
+| `TURSO_AUTH_TOKEN` | token gerado no Turso |
+| `AI_PROVIDER` | `gemini` |
+| `AI_API_KEY` | sua chave do Google AI Studio |
+| `AI_MODEL` | `gemini-3.5-flash-lite` |
+
+4. Faça o deploy. O endereço será `https://fluxo-financas.vercel.app`.
+
+O mesmo código continua funcionando localmente: sem `TURSO_DATABASE_URL`, ele usa o SQLite em `data/fluxo.db`. O build no Vercel gera a interface em `public/` (o `dist/` é usado localmente).
+
+> Se a chave da IA foi exposta, gere outra no Google AI Studio e use a nova no Vercel.
 
 ---
 
@@ -207,6 +232,8 @@ Use um gerenciador de processos (systemd, PM2) para manter o servidor ativo e um
 | `AI_BASE_URL` | conforme provedor | Padrão Gemini: `https://generativelanguage.googleapis.com/v1beta/openai` |
 | `AI_MODEL` | conforme provedor | Padrão Gemini: `gemini-3.5-flash-lite` |
 | `TUNNEL_TOKEN` | — | Token do túnel nomeado do Cloudflare (`npm run tunnel`) |
+| `TURSO_DATABASE_URL` | — | SQLite remoto no Vercel (ex.: `libsql://seu-banco.turso.io`) |
+| `TURSO_AUTH_TOKEN` | — | Token do banco Turso |
 
 > Copie `.env.example` para `.env`; o servidor carrega esse arquivo automaticamente (Node 20.12+). Variáveis definidas no ambiente têm prioridade sobre o `.env`.
 

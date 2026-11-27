@@ -29,39 +29,17 @@ export async function verifyPassword(password, stored) {
   }
 }
 
-export function createAuth(db) {
-  const insertUser = db.prepare(
-    'INSERT INTO users (id, email, name, password_hash, created_at) VALUES (?, ?, ?, ?, ?)',
-  )
-  const selectUserByEmail = db.prepare('SELECT * FROM users WHERE email = ?')
-  const selectUserById = db.prepare('SELECT * FROM users WHERE id = ?')
-
-  const insertSession = db.prepare(
-    'INSERT INTO sessions (token, user_id, created_at, expires_at) VALUES (?, ?, ?, ?)',
-  )
-  const selectSession = db.prepare(`
-    SELECT u.id, u.email, u.name, s.expires_at
-    FROM sessions s
-    JOIN users u ON u.id = s.user_id
-    WHERE s.token = ?
-  `)
-  const deleteSession = db.prepare('DELETE FROM sessions WHERE token = ?')
-  const deleteExpired = db.prepare('DELETE FROM sessions WHERE expires_at < ?')
-
-  const upsertState = db.prepare(`
-    INSERT INTO states (user_id, data, updated_at)
-    VALUES (?, ?, ?)
-    ON CONFLICT(user_id) DO UPDATE SET data = excluded.data, updated_at = excluded.updated_at
-  `)
-  const selectState = db.prepare('SELECT data, updated_at FROM states WHERE user_id = ?')
+export async function createAuth(db) {
+  const one = async (sql, args = []) => (await db.execute(sql, args)).rows[0] ?? null
+  const run = (sql, args = []) => db.execute(sql, args)
 
   return {
     findUserByEmail(email) {
-      return selectUserByEmail.get(email)
+      return one('SELECT * FROM users WHERE email = ?', [email])
     },
 
     findUserById(id) {
-      return selectUserById.get(id)
+      return one('SELECT * FROM users WHERE id = ?', [id])
     },
 
     async createUser({ name, email, password }) {
@@ -72,51 +50,65 @@ export function createAuth(db) {
         password_hash: await hashPassword(password),
         created_at: new Date().toISOString(),
       }
-      insertUser.run(user.id, user.email, user.name, user.password_hash, user.created_at)
+      await run(
+        'INSERT INTO users (id, email, name, password_hash, created_at) VALUES (?, ?, ?, ?, ?)',
+        [user.id, user.email, user.name, user.password_hash, user.created_at],
+      )
       return user
     },
 
     verifyPassword,
 
-    createSession(userId) {
+    async createSession(userId) {
       const token = crypto.randomBytes(32).toString('base64url')
       const now = Date.now()
-      insertSession.run(
+      await run('INSERT INTO sessions (token, user_id, created_at, expires_at) VALUES (?, ?, ?, ?)', [
         token,
         userId,
         new Date(now).toISOString(),
         new Date(now + SESSION_MS).toISOString(),
-      )
+      ])
       return { token, maxAgeSeconds: Math.floor(SESSION_MS / 1000) }
     },
 
-    getUserByToken(token) {
+    async getUserByToken(token) {
       if (!token) return null
-      const row = selectSession.get(token)
+      const row = await one(
+        `SELECT u.id, u.email, u.name, u.password_hash, s.expires_at
+         FROM sessions s
+         JOIN users u ON u.id = s.user_id
+         WHERE s.token = ?`,
+        [token],
+      )
       if (!row) return null
       if (new Date(row.expires_at).getTime() < Date.now()) {
-        deleteSession.run(token)
+        await this.deleteSession(token)
         return null
       }
-      return { id: row.id, email: row.email, name: row.name }
+      return { id: row.id, email: row.email, name: row.name, password_hash: row.password_hash }
     },
 
     deleteSession(token) {
-      if (token) deleteSession.run(token)
+      if (!token) return Promise.resolve()
+      return run('DELETE FROM sessions WHERE token = ?', [token])
     },
 
     pruneExpiredSessions() {
-      deleteExpired.run(new Date().toISOString())
+      return run('DELETE FROM sessions WHERE expires_at < ?', [new Date().toISOString()])
     },
 
-    saveState(userId, state) {
+    async saveState(userId, state) {
       const now = new Date().toISOString()
-      upsertState.run(userId, JSON.stringify(state), now)
+      await run(
+        `INSERT INTO states (user_id, data, updated_at) VALUES (?, ?, ?)
+         ON CONFLICT(user_id) DO UPDATE SET data = excluded.data, updated_at = excluded.updated_at`,
+        [userId, JSON.stringify(state), now],
+      )
       return now
     },
 
     getState(userId) {
-      return selectState.get(userId)
+      return one('SELECT data, updated_at FROM states WHERE user_id = ?', [userId])
     },
   }
 }

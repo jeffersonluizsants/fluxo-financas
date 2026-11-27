@@ -1,6 +1,5 @@
 import express from 'express'
 import fs from 'node:fs'
-import os from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 
@@ -31,23 +30,22 @@ try {
   // .env opcional: segue com as variáveis do ambiente.
 }
 
-const distDir = path.join(rootDir, 'dist')
+const onVercel = process.env.VERCEL === '1'
+const distDir = path.join(rootDir, onVercel ? 'public' : 'dist')
 const dataDir = process.env.DATA_DIR
   ? path.resolve(process.env.DATA_DIR)
   : path.join(rootDir, 'data')
 
-const PORT = Number(process.env.PORT) || 3001
-const HOST = process.env.HOST || '0.0.0.0'
-// Com o build presente, o servidor já está em modo produção (o Vite não aceita
-// NODE_ENV=production dentro do .env, então não exigimos essa variável).
 const IS_PROD =
-  process.env.NODE_ENV === 'production' || fs.existsSync(path.join(distDir, 'index.html'))
+  process.env.NODE_ENV === 'production' ||
+  onVercel ||
+  fs.existsSync(path.join(distDir, 'index.html'))
 const COOKIE_NAME = 'fluxo_session'
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/
 
-const db = createDb(path.join(dataDir, 'fluxo.db'))
-const auth = createAuth(db)
+const db = await createDb(path.join(dataDir, 'fluxo.db'))
+const auth = await createAuth(db)
 
 // Hash descartável para igualar o tempo de resposta quando o e-mail não existe.
 const DUMMY_HASH = await hashPassword('fluxo-dummy-password')
@@ -140,17 +138,19 @@ function assistantRateLimit(req, res, next) {
   next()
 }
 
-const cleanupTimer = setInterval(() => {
-  const now = Date.now()
-  for (const [ip, bucket] of attempts) {
-    if (bucket.resetAt < now) attempts.delete(ip)
-  }
-  for (const [id, bucket] of assistantBuckets) {
-    if (bucket.resetAt < now) assistantBuckets.delete(id)
-  }
-  auth.pruneExpiredSessions()
-}, 60 * 1000)
-cleanupTimer.unref()
+if (!onVercel) {
+  const cleanupTimer = setInterval(() => {
+    const now = Date.now()
+    for (const [ip, bucket] of attempts) {
+      if (bucket.resetAt < now) attempts.delete(ip)
+    }
+    for (const [id, bucket] of assistantBuckets) {
+      if (bucket.resetAt < now) assistantBuckets.delete(id)
+    }
+    auth.pruneExpiredSessions().catch(() => {})
+  }, 60 * 1000)
+  cleanupTimer.unref()
+}
 
 const app = express()
 app.disable('x-powered-by')
@@ -166,18 +166,22 @@ app.use((req, res, next) => {
 
 app.use(express.json({ limit: '8mb' }))
 
-app.use((req, res, next) => {
+app.use(async (req, res, next) => {
   req.user = null
   req.sessionToken = null
-  const token = readCookie(req, COOKIE_NAME)
-  if (token) {
-    const user = auth.getUserByToken(token)
-    if (user) {
-      req.user = user
-      req.sessionToken = token
+  try {
+    const token = readCookie(req, COOKIE_NAME)
+    if (token) {
+      const user = await auth.getUserByToken(token)
+      if (user) {
+        req.user = user
+        req.sessionToken = token
+      }
     }
+    next()
+  } catch (error) {
+    next(error)
   }
-  next()
 })
 
 function requireAuth(req, res, next) {
@@ -211,7 +215,7 @@ app.post('/api/auth/register', authRateLimit, async (req, res) => {
     res.status(400).json({ error: 'A senha precisa ter ao menos 8 caracteres.', code: 'password' })
     return
   }
-  if (auth.findUserByEmail(email)) {
+  if (await auth.findUserByEmail(email)) {
     res.status(409).json({ error: 'Já existe uma conta com este e-mail.', code: 'email_taken' })
     return
   }
@@ -220,15 +224,16 @@ app.post('/api/auth/register', authRateLimit, async (req, res) => {
   try {
     user = await auth.createUser({ name, email, password })
   } catch (error) {
-    if (String(error?.code).startsWith('SQLITE_CONSTRAINT')) {
+    const message = String(error?.code || error?.message || '')
+    if (message.includes('UNIQUE') || message.startsWith('SQLITE_CONSTRAINT')) {
       res.status(409).json({ error: 'Já existe uma conta com este e-mail.', code: 'email_taken' })
       return
     }
     throw error
   }
 
-  auth.saveState(user.id, createStarterState(name))
-  const { token, maxAgeSeconds } = auth.createSession(user.id)
+  await auth.saveState(user.id, createStarterState(name))
+  const { token, maxAgeSeconds } = await auth.createSession(user.id)
   res.setHeader('Set-Cookie', sessionCookie(req, token, maxAgeSeconds))
   res.status(201).json({ user: publicUser(user) })
 })
@@ -237,7 +242,7 @@ app.post('/api/auth/login', authRateLimit, async (req, res) => {
   const email = typeof req.body?.email === 'string' ? req.body.email.trim().toLowerCase() : ''
   const password = typeof req.body?.password === 'string' ? req.body.password : ''
 
-  const user = auth.findUserByEmail(email)
+  const user = await auth.findUserByEmail(email)
   const valid = user
     ? await verifyPassword(password, user.password_hash)
     : await verifyPassword(password, DUMMY_HASH)
@@ -247,13 +252,13 @@ app.post('/api/auth/login', authRateLimit, async (req, res) => {
     return
   }
 
-  const { token, maxAgeSeconds } = auth.createSession(user.id)
+  const { token, maxAgeSeconds } = await auth.createSession(user.id)
   res.setHeader('Set-Cookie', sessionCookie(req, token, maxAgeSeconds))
   res.json({ user: publicUser(user) })
 })
 
-app.post('/api/auth/logout', (req, res) => {
-  if (req.sessionToken) auth.deleteSession(req.sessionToken)
+app.post('/api/auth/logout', async (req, res) => {
+  await auth.deleteSession(req.sessionToken)
   res.setHeader('Set-Cookie', clearCookie())
   res.json({ ok: true })
 })
@@ -268,11 +273,11 @@ app.get('/api/auth/me', (req, res) => {
 
 // ---------------------------------- Dados ---------------------------------
 
-app.get('/api/state', requireAuth, (req, res) => {
-  const row = auth.getState(req.user.id)
+app.get('/api/state', requireAuth, async (req, res) => {
+  const row = await auth.getState(req.user.id)
   if (!row) {
     const state = createStarterState(req.user.name)
-    const updatedAt = auth.saveState(req.user.id, state)
+    const updatedAt = await auth.saveState(req.user.id, state)
     res.json({ state, updatedAt })
     return
   }
@@ -283,20 +288,20 @@ app.get('/api/state', requireAuth, (req, res) => {
   }
 })
 
-app.put('/api/state', requireAuth, (req, res) => {
+app.put('/api/state', requireAuth, async (req, res) => {
   const clean = sanitizeState(req.body?.state)
   if (!clean) {
     res.status(400).json({ error: 'Os dados enviados são inválidos.', code: 'invalid_state' })
     return
   }
-  const updatedAt = auth.saveState(req.user.id, clean)
+  const updatedAt = await auth.saveState(req.user.id, clean)
   res.json({ updatedAt })
 })
 
 // ------------------------------- Assistente -------------------------------
 
-function readUserState(user) {
-  const row = auth.getState(user.id)
+async function readUserState(user) {
+  const row = await auth.getState(user.id)
   if (!row) return createStarterState(user.name)
   try {
     return sanitizeState(JSON.parse(row.data)) ?? createStarterState(user.name)
@@ -305,8 +310,8 @@ function readUserState(user) {
   }
 }
 
-app.get('/api/assistant/overview', requireAuth, (req, res) => {
-  const state = readUserState(req.user)
+app.get('/api/assistant/overview', requireAuth, async (req, res) => {
+  const state = await readUserState(req.user)
   const context = buildContext(state)
   res.json({
     enabled: isAiEnabled(),
@@ -340,7 +345,7 @@ app.post('/api/assistant/chat', requireAuth, assistantRateLimit, async (req, res
     return
   }
 
-  const state = readUserState(req.user)
+  const state = await readUserState(req.user)
   const context = buildContext(state)
   const result = await generateReply({ messages, context })
 
@@ -401,39 +406,5 @@ app.use((error, req, res, next) => {
   res.status(500).json({ error: 'Erro interno do servidor.' })
 })
 
-// ------------------------------ Start ------------------------------
-
-function lanAddresses() {
-  const result = []
-  for (const list of Object.values(os.networkInterfaces())) {
-    for (const item of list ?? []) {
-      if (item.family === 'IPv4' && !item.internal) result.push(item.address)
-    }
-  }
-  return result
-}
-
-const server = app.listen(PORT, HOST, () => {
-  console.log('\n  Fluxo · controle financeiro')
-  console.log(`  → Local:   http://localhost:${PORT}`)
-  for (const address of lanAddresses()) {
-    console.log(`  → Rede:    http://${address}:${PORT}`)
-  }
-  console.log(`  → Dados:   ${path.join(dataDir, 'fluxo.db')}`)
-  console.log(`  → Ambiente: ${IS_PROD ? 'produção' : 'desenvolvimento'}\n`)
-})
-
-function shutdown() {
-  server.close(() => {
-    try {
-      db.close()
-    } catch {
-      // ignore
-    }
-    process.exit(0)
-  })
-  setTimeout(() => process.exit(0), 3000).unref()
-}
-
-process.on('SIGINT', shutdown)
-process.on('SIGTERM', shutdown)
+export { db }
+export default app
