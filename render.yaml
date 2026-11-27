@@ -1,0 +1,32 @@
+# Blueprint do Render — https://dashboard.render.com/blueprints
+# O disco persistente guarda o SQLite (data/fluxo.db) entre deploys.
+services:
+  - type: web
+    name: fluxo-financas
+    runtime: node
+    plan: 0.5c-512mb
+    region: oregon
+    buildCommand: npm ci && npm run build
+    startCommand: npm start
+    healthCheckPath: /api/health
+    numInstances: 1
+    disk:
+      name: fluxo-data
+      mountPath: /data
+      sizeGB: 1
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: HOST
+        value: 0.0.0.0
+      - key: PORT
+        value: 10000
+      - key: DATA_DIR
+        value: /data
+      - key: AI_PROVIDER
+        value: gemini
+      - key: AI_MODEL
+        value: gemini-3.5-flash-lite
+      # sync: false = o Render pede o valor no painel; a chave nunca vai para o Git.
+      - key: AI_API_KEY
+        sync: false
