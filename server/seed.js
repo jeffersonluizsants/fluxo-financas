@@ -22,5 +22,6 @@ export function createStarterState(name = '') {
     payments: {},
     settings: { name, initialBalance: 0 },
     theme: 'light',
+    accent: '#0d9488',
   }
 }

@@ -8,6 +8,7 @@ import type {
   TxType,
 } from '../types'
 import { addMonths, currentMonth, dateInMonth } from './date'
+import { DEFAULT_ACCENT } from './color'
 
 export const DEFAULT_GROUPS: Group[] = [
   { id: 'g-income', name: 'Renda', type: 'income', color: '#14b8a6', emoji: '💰', budget: 0 },
@@ -151,6 +152,7 @@ export function createSeedState(theme: Theme = 'light'): AppState {
     payments: {},
     settings: { name: 'Marina', initialBalance: 8450 },
     theme,
+    accent: DEFAULT_ACCENT,
   }
 }
 
@@ -164,6 +166,7 @@ export function createEmptyState(theme: Theme = 'light'): AppState {
     transactions: [],
     payments: {},
     settings: { name: '', initialBalance: 0 },
+    accent: DEFAULT_ACCENT,
     theme,
   }
 }

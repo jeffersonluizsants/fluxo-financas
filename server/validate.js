@@ -151,5 +151,6 @@ export function sanitizeState(value) {
       initialBalance: initialBalance ?? 0,
     },
     theme: value.theme === 'dark' ? 'dark' : 'light',
+    accent: /^#[0-9a-fA-F]{6}$/.test(value.accent) ? value.accent : '#0d9488',
   }
 }

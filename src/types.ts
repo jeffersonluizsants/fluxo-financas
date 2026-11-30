@@ -59,6 +59,7 @@ export interface AppState {
   payments: Record<string, boolean>
   settings: Settings
   theme: Theme
+  accent: string
 }
 
 export type Route =

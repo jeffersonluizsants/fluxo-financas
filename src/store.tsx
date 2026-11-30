@@ -12,6 +12,7 @@ import type { AppState, Group, Settings, Theme, Transaction, TransactionInput } 
 import { createEmptyState, createSeedState } from './lib/seed'
 import { uid } from './lib/id'
 import { setMoneyHidden } from './lib/money'
+import { DEFAULT_ACCENT, isValidHex, applyAccent } from './lib/color'
 import { ApiError, api, type SessionUser } from './lib/api'
 
 export const STORAGE_KEY = 'fluxo.state.v1'
@@ -34,6 +35,16 @@ function readTheme(): Theme {
   return 'light'
 }
 
+function readAccent(): string {
+  try {
+    const stored = localStorage.getItem('fluxo.accent')
+    if (isValidHex(stored)) return stored as string
+  } catch {
+    // localStorage indisponível
+  }
+  return DEFAULT_ACCENT
+}
+
 function readPrivacy(): boolean {
   try {
     return localStorage.getItem(PRIVACY_KEY) === '1'
@@ -47,6 +58,7 @@ export function isValidState(value: unknown): value is AppState {
   const v = value as Record<string, unknown>
   if (!Array.isArray(v.groups) || !Array.isArray(v.transactions)) return false
   if (!v.settings || typeof v.settings !== 'object') return false
+  if (v.accent !== undefined && !isValidHex(v.accent)) return false
   const settings = v.settings as Record<string, unknown>
   if (typeof settings.initialBalance !== 'number' || !Number.isFinite(settings.initialBalance)) {
     return false
@@ -183,6 +195,7 @@ function normalizeState(state: AppState): AppState {
         : 0,
     },
     theme: state.theme === 'dark' ? 'dark' : 'light',
+    accent: isValidHex(state.accent) ? state.accent : DEFAULT_ACCENT,
   }
 }
 
@@ -211,6 +224,7 @@ interface StoreContextValue {
   deleteGroup: (id: string) => void
   updateSettings: (patch: Partial<Settings>) => void
   setTheme: (theme: Theme) => void
+  setAccent: (accent: string) => void
   importState: (value: unknown) => boolean
   resetDemo: () => void
   clearAll: () => void
@@ -239,10 +253,12 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     document.documentElement.style.colorScheme = state.theme
     try {
       localStorage.setItem(THEME_KEY, state.theme)
+      localStorage.setItem('fluxo.accent', state.accent)
     } catch {
       // localStorage indisponÃ­vel
     }
-  }, [state.theme])
+    applyAccent(state.accent)
+  }, [state.theme, state.accent])
 
   useEffect(() => {
     try {
@@ -260,7 +276,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const togglePrivacy = useCallback(() => setPrivacyState((value) => !value), [])
 
   const applyLoaded = useCallback((incoming: AppState) => {
-    const loaded = normalizeState({ ...incoming, theme: readTheme() })
+    const loaded = normalizeState({ ...incoming, theme: readTheme(), accent: readAccent() })
     lastSyncedRef.current = loaded
     setState(loaded)
     setStatus('ready')
@@ -523,6 +539,11 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     setState((s) => ({ ...s, theme }))
   }, [])
 
+  const setAccent = useCallback((accent: string) => {
+    if (!isValidHex(accent)) return
+    setState((s) => ({ ...s, accent }))
+  }, [])
+
   const importState = useCallback((value: unknown): boolean => {
     if (!isValidState(value)) return false
     setState((s) => normalizeState({ ...value, theme: value.theme === 'dark' ? 'dark' : s.theme }))
@@ -575,6 +596,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       deleteGroup,
       updateSettings,
       setTheme,
+      setAccent,
       importState,
       resetDemo,
       clearAll,
@@ -604,6 +626,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       deleteGroup,
       updateSettings,
       setTheme,
+      setAccent,
       importState,
       resetDemo,
       clearAll,

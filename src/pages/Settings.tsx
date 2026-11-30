@@ -14,6 +14,7 @@ export function Settings() {
     setPrivacy,
     updateSettings,
     setTheme,
+    setAccent,
     importState,
     resetDemo,
     clearAll,
@@ -226,6 +227,40 @@ export function Settings() {
               </span>
               {state.theme === 'dark' && <Icon name="check" size={16} className="theme-check" />}
             </button>
+            <div className="accent-picker">
+              <span className="accent-picker-label">
+                <strong>Cor de destaque</strong>
+                <small>Escolha a cor principal do sistema.</small>
+              </span>
+              <div className="accent-picker-controls">
+                <input
+                  type="color"
+                  value={state.accent}
+                  onChange={(event) => setAccent(event.target.value)}
+                  aria-label="Cor de destaque"
+                />
+                <code className="accent-picker-value">{state.accent}</code>
+                <button
+                  type="button"
+                  className="link-btn"
+                  onClick={() => setAccent('#0d9488')}
+                >
+                  Restaurar padrão
+                </button>
+              </div>
+              <div className="accent-swatches">
+                {['#0d9488', '#2563eb', '#7c3aed', '#db2777', '#ea580c', '#16a34a', '#0891b2', '#4f46e5'].map((color) => (
+                  <button
+                    key={color}
+                    type="button"
+                    className={`accent-swatch ${state.accent === color ? 'active' : ''}`}
+                    style={{ background: color }}
+                    onClick={() => setAccent(color)}
+                    aria-label={`Cor ${color}`}
+                  />
+                ))}
+              </div>
+            </div>
             <button
               type="button"
               className={`theme-option privacy-option ${privacy ? 'active' : ''}`}
