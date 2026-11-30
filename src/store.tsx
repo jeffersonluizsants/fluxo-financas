@@ -13,6 +13,7 @@ import { createEmptyState, createSeedState } from './lib/seed'
 import { uid } from './lib/id'
 import { setMoneyHidden } from './lib/money'
 import { DEFAULT_ACCENT, isValidHex, applyAccent } from './lib/color'
+import { applyThemePreset, isValidThemePreset } from './lib/theme'
 import { ApiError, api, type SessionUser } from './lib/api'
 
 export const STORAGE_KEY = 'fluxo.state.v1'
@@ -40,7 +41,7 @@ function readAccent(): string {
     const stored = localStorage.getItem('fluxo.accent')
     if (isValidHex(stored)) return stored as string
   } catch {
-    // localStorage indispon�vel
+    // localStorage indisponível
   }
   return DEFAULT_ACCENT
 }
@@ -196,6 +197,7 @@ function normalizeState(state: AppState): AppState {
     },
     theme: state.theme === 'dark' ? 'dark' : 'light',
     accent: isValidHex(state.accent) ? state.accent : DEFAULT_ACCENT,
+    themePreset: isValidThemePreset(state.themePreset) ? state.themePreset : 'default',
   }
 }
 
@@ -225,6 +227,7 @@ interface StoreContextValue {
   updateSettings: (patch: Partial<Settings>) => void
   setTheme: (theme: Theme) => void
   setAccent: (accent: string) => void
+  setThemePreset: (preset: string) => void
   importState: (value: unknown) => boolean
   resetDemo: () => void
   clearAll: () => void
@@ -254,11 +257,13 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     try {
       localStorage.setItem(THEME_KEY, state.theme)
       localStorage.setItem('fluxo.accent', state.accent)
+      localStorage.setItem('fluxo.themePreset', state.themePreset ?? 'default')
     } catch {
       // localStorage indisponível
     }
     applyAccent(state.accent)
-  }, [state.theme, state.accent])
+    applyThemePreset(state.themePreset, state.theme)
+  }, [state.theme, state.accent, state.themePreset])
 
   useEffect(() => {
     try {
@@ -544,6 +549,11 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     setState((s) => ({ ...s, accent }))
   }, [])
 
+  const setThemePreset = useCallback((preset: string) => {
+    if (!isValidThemePreset(preset)) return
+    setState((s) => ({ ...s, themePreset: preset }))
+  }, [])
+
   const importState = useCallback((value: unknown): boolean => {
     if (!isValidState(value)) return false
     setState((s) => normalizeState({ ...value, theme: value.theme === 'dark' ? 'dark' : s.theme }))
@@ -597,6 +607,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       updateSettings,
       setTheme,
       setAccent,
+      setThemePreset,
       importState,
       resetDemo,
       clearAll,
@@ -627,6 +638,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       updateSettings,
       setTheme,
       setAccent,
+      setThemePreset,
       importState,
       resetDemo,
       clearAll,

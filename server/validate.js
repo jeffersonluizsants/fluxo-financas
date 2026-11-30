@@ -4,6 +4,7 @@ const TYPES = new Set(['income', 'expense'])
 const PRIORITIES = new Set(['priority', 'non_priority'])
 const RECURRENCES = new Set(['once', 'monthly'])
 const PAYMENT_METHODS = new Set(['debit', 'credit'])
+const THEME_PRESETS = new Set(['default', 'ocean', 'sunset', 'forest', 'midnight', 'rose'])
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/
 const COLOR_RE = /^#[0-9a-fA-F]{6}$/
 
@@ -152,5 +153,6 @@ export function sanitizeState(value) {
     },
     theme: value.theme === 'dark' ? 'dark' : 'light',
     accent: /^#[0-9a-fA-F]{6}$/.test(value.accent) ? value.accent : '#0d9488',
+    themePreset: THEME_PRESETS.has(value.themePreset) ? value.themePreset : 'default',
   }
 }

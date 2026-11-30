@@ -3,6 +3,7 @@ export type Priority = 'priority' | 'non_priority'
 export type Recurrence = 'once' | 'monthly'
 export type PaymentMethod = 'debit' | 'credit'
 export type Theme = 'light' | 'dark'
+export type { ThemePreset } from './lib/theme'
 
 export interface Group {
   id: string
@@ -60,6 +61,8 @@ export interface AppState {
   settings: Settings
   theme: Theme
   accent: string
+  /** Preset de tema (cores de fundo/sidebar). Opcional, default 'default'. */
+  themePreset?: string
 }
 
 export type Route =

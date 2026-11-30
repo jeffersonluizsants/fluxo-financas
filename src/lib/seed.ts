@@ -153,6 +153,7 @@ export function createSeedState(theme: Theme = 'light'): AppState {
     settings: { name: 'Marina', initialBalance: 8450 },
     theme,
     accent: DEFAULT_ACCENT,
+    themePreset: 'default',
   }
 }
 
@@ -167,6 +168,7 @@ export function createEmptyState(theme: Theme = 'light'): AppState {
     payments: {},
     settings: { name: '', initialBalance: 0 },
     accent: DEFAULT_ACCENT,
+    themePreset: 'default',
     theme,
   }
 }

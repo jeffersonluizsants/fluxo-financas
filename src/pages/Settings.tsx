@@ -5,6 +5,7 @@ import { todayISO } from '../lib/date'
 import { formatMoney, parseAmount, round2 } from '../lib/money'
 import { Button, Card, CardHead, Field, Input } from '../components/ui'
 import { Icon } from '../components/Icon'
+import { themePresets } from '../lib/theme'
 
 export function Settings() {
   const {
@@ -15,6 +16,7 @@ export function Settings() {
     updateSettings,
     setTheme,
     setAccent,
+    setThemePreset,
     importState,
     resetDemo,
     clearAll,
@@ -245,7 +247,7 @@ export function Settings() {
                   className="link-btn"
                   onClick={() => setAccent('#0d9488')}
                 >
-                  Restaurar padr�o
+                  Restaurar padrão
                 </button>
               </div>
               <div className="accent-swatches">
@@ -259,6 +261,32 @@ export function Settings() {
                     aria-label={`Cor ${color}`}
                   />
                 ))}
+              </div>
+            </div>
+            <div className="theme-presets">
+              <span className="accent-picker-label">
+                <strong>Tema de cores</strong>
+                <small>Muda fundo, cards, textos e sidebar do sistema.</small>
+              </span>
+              <div className="accent-swatches">
+                {themePresets().map((preset) => {
+                  const palette = state.theme === 'dark' ? preset.dark : preset.light
+                  const bg = palette['--bg'] ?? (state.theme === 'dark' ? '#070d17' : '#f4f6fa')
+                  const side = palette['--sidebar-bg'] ?? (state.theme === 'dark' ? '#060b14' : '#0b1524')
+                  return (
+                    <button
+                      key={preset.id}
+                      type="button"
+                      className={`accent-swatch preset-swatch ${(state.themePreset ?? 'default') === preset.id ? 'active' : ''}`}
+                      style={{ background: `linear-gradient(135deg, ${bg} 0 55%, ${side} 55% 100%)` }}
+                      onClick={() => { setThemePreset(preset.id); setAccent(preset.accent) }}
+                      aria-label={preset.name}
+                      title={`${preset.name} — ${preset.description}`}
+                    >
+                      <span className="preset-swatch-dot" style={{ background: preset.accent }} />
+                    </button>
+                  )
+                })}
               </div>
             </div>
             <button

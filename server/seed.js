@@ -23,5 +23,6 @@ export function createStarterState(name = '') {
     settings: { name, initialBalance: 0 },
     theme: 'light',
     accent: '#0d9488',
+    themePreset: 'default',
   }
 }
