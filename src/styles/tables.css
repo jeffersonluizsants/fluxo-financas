@@ -161,7 +161,7 @@
 
 .summary-strip {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: repeat(5, minmax(0, 1fr));
   gap: 12px;
 }
 
@@ -189,6 +189,40 @@
   font-weight: 800;
   letter-spacing: -0.025em;
   font-variant-numeric: tabular-nums;
+}
+
+.warning-text {
+  color: var(--amber);
+}
+
+/* ------------------------------- Bulk bar -------------------------------- */
+
+.bulk-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 10px 14px;
+  border: 1px solid var(--brand);
+  border-radius: 12px;
+  background: var(--brand-soft);
+  color: var(--brand-ink);
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.bulk-bar > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.bulk-actions {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  flex-wrap: wrap;
 }
 
 /* --------------------------------- Table --------------------------------- */
@@ -286,6 +320,29 @@
   color: var(--muted);
 }
 
+.tx-meta {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  flex-wrap: wrap;
+  margin-top: 2px;
+}
+
+.tx-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  height: 18px;
+  padding: 0 6px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--surface-2);
+  font-size: 9.5px;
+  font-weight: 700;
+  color: var(--muted);
+  white-space: nowrap;
+}
+
 .group-chip {
   display: inline-flex;
   align-items: center;
@@ -312,6 +369,39 @@
   margin-left: 5px;
   vertical-align: -2px;
   color: var(--muted);
+}
+
+.col-select {
+  width: 42px;
+  text-align: center;
+}
+
+.col-select input[type='checkbox'] {
+  width: 15px;
+  height: 15px;
+  margin: 0;
+  accent-color: var(--brand);
+  cursor: pointer;
+  vertical-align: middle;
+}
+
+.col-status {
+  width: 140px;
+}
+
+.status-cell {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  white-space: nowrap;
+}
+
+.table tbody tr.row-selected {
+  background: var(--brand-soft);
+}
+
+.pending-amount {
+  opacity: 0.65;
 }
 
 .col-amount.income {
@@ -341,6 +431,12 @@
 
 .forecast-table th {
   padding: 9px 14px;
+}
+
+@media (max-width: 1100px) {
+  .summary-strip {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
 }
 
 @media (max-width: 760px) {

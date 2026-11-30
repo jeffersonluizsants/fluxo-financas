@@ -148,6 +148,7 @@ export function createSeedState(theme: Theme = 'light'): AppState {
     version: 1,
     groups: DEFAULT_GROUPS.map((g) => ({ ...g })),
     transactions,
+    payments: {},
     settings: { name: 'Marina', initialBalance: 8450 },
     theme,
   }
@@ -161,6 +162,7 @@ export function createEmptyState(theme: Theme = 'light'): AppState {
       { id: 'g-other', name: 'Outros', type: 'expense', color: '#64748b', emoji: '📦', budget: 0 },
     ],
     transactions: [],
+    payments: {},
     settings: { name: '', initialBalance: 0 },
     theme,
   }

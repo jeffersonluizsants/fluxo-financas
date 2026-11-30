@@ -84,6 +84,25 @@
   color: var(--brand-ink);
 }
 
+.installment-input {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.installment-input .input {
+  width: 96px;
+  text-align: center;
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.installment-input span {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--muted);
+}
+
 /* -------------------------------- Notices -------------------------------- */
 
 .notice {

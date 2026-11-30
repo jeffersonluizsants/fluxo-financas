@@ -3,12 +3,15 @@ import crypto from 'node:crypto'
 const TYPES = new Set(['income', 'expense'])
 const PRIORITIES = new Set(['priority', 'non_priority'])
 const RECURRENCES = new Set(['once', 'monthly'])
+const PAYMENT_METHODS = new Set(['debit', 'credit'])
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/
 const COLOR_RE = /^#[0-9a-fA-F]{6}$/
 
 const MAX_GROUPS = 200
 const MAX_TRANSACTIONS = 20000
+const MAX_PAYMENTS = 40000
 const MAX_AMOUNT = 1_000_000_000
+const MAX_INSTALLMENTS = 60
 
 function text(value, max) {
   return typeof value === 'string' ? value.trim().slice(0, max) : ''
@@ -86,7 +89,7 @@ export function sanitizeState(value) {
     let groupId = text(raw.groupId, 100)
     if (!groupIds.has(groupId)) groupId = fallbackGroup(groups, type).id
 
-    transactions.push({
+    const tx = {
       id: text(raw.id, 100) || crypto.randomUUID(),
       description: text(raw.description, 120) || 'Lançamento',
       amount,
@@ -95,10 +98,45 @@ export function sanitizeState(value) {
       groupId,
       priority: PRIORITIES.has(raw.priority) ? raw.priority : 'priority',
       recurrence: RECURRENCES.has(raw.recurrence) ? raw.recurrence : 'once',
+      paymentMethod: PAYMENT_METHODS.has(raw.paymentMethod) ? raw.paymentMethod : 'debit',
       notes: text(raw.notes, 500) || undefined,
       createdAt: text(raw.createdAt, 40) || new Date().toISOString(),
-    })
+    }
+
+    const installment = raw.installment
+    if (installment && typeof installment === 'object') {
+      const total = Number(installment.total)
+      const number = Number(installment.number)
+      if (
+        Number.isInteger(total) &&
+        total >= 1 &&
+        total <= MAX_INSTALLMENTS &&
+        Number.isInteger(number) &&
+        number >= 1 &&
+        number <= total
+      ) {
+        tx.installment = {
+          id: text(installment.id, 100) || tx.id,
+          number,
+          total,
+        }
+      }
+    }
+
+    transactions.push(tx)
   }
+
+  const payments = {}
+  if (value.payments && typeof value.payments === 'object' && !Array.isArray(value.payments)) {
+    for (const [key, paid] of Object.entries(value.payments)) {
+      if (typeof paid === 'boolean' && key.length <= 120) payments[key] = paid
+    }
+  }
+  const transactionIds = new Set(transactions.map((tx) => tx.id))
+  for (const key of Object.keys(payments)) {
+    if (!transactionIds.has(key.split('@')[0])) delete payments[key]
+  }
+  if (Object.keys(payments).length > MAX_PAYMENTS) return null
 
   const settings = value.settings && typeof value.settings === 'object' ? value.settings : {}
   const initialBalance = money(settings.initialBalance)
@@ -107,6 +145,7 @@ export function sanitizeState(value) {
     version: 1,
     groups,
     transactions,
+    payments,
     settings: {
       name: text(settings.name, 60),
       initialBalance: initialBalance ?? 0,

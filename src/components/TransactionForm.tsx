@@ -1,21 +1,36 @@
 import { useState, type FormEvent } from 'react'
-import type { Priority, Recurrence, Transaction, TxType } from '../types'
+import type {
+  PaymentMethod,
+  Priority,
+  Recurrence,
+  Transaction,
+  TransactionInput,
+  TxType,
+} from '../types'
 import { useStore } from '../store'
 import { useConfirm, useToast } from './feedback'
 import { Button, Field, Input, Modal, Segmented, Select, Textarea } from './ui'
 import { Icon } from './Icon'
 import { parseAmount, round2 } from '../lib/money'
+import { buildInstallments } from '../lib/installments'
+import { isPaid } from '../lib/payments'
+import { uid } from '../lib/id'
 
 interface Props {
   transaction?: Transaction
+  /** Ocorrência específica sendo editada (id ou id@YYYY-MM). */
+  paymentKey?: string
   defaultDate: string
   onClose: () => void
 }
 
-type Errors = Partial<Record<'description' | 'amount' | 'date' | 'groupId', string>>
+type Errors = Partial<
+  Record<'description' | 'amount' | 'date' | 'groupId' | 'installments', string>
+>
 
-export function TransactionForm({ transaction, defaultDate, onClose }: Props) {
-  const { state, addTransaction, updateTransaction, deleteTransaction } = useStore()
+export function TransactionForm({ transaction, paymentKey, defaultDate, onClose }: Props) {
+  const { state, addTransaction, addTransactions, updateTransaction, deleteTransaction, setPaymentStatus } =
+    useStore()
   const toast = useToast()
   const confirm = useConfirm()
 
@@ -31,11 +46,23 @@ export function TransactionForm({ transaction, defaultDate, onClose }: Props) {
       '',
   )
   const [priority, setPriority] = useState<Priority>(transaction?.priority ?? 'priority')
-  const [recurrence, setRecurrence] = useState<Recurrence>(transaction?.recurrence ?? 'once')
+  const [recurrence, setRecurrence] = useState<Recurrence>(
+    transaction?.installment ? 'once' : (transaction?.recurrence ?? 'once'),
+  )
+  const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>(
+    transaction?.paymentMethod ?? 'debit',
+  )
+  const [installments, setInstallments] = useState(String(transaction?.installment?.total ?? 1))
+  const statusKey = paymentKey ?? transaction?.id ?? ''
+  const [paid, setPaid] = useState(() =>
+    transaction ? isPaid(state, statusKey, transaction) : true,
+  )
   const [notes, setNotes] = useState(transaction?.notes ?? '')
   const [errors, setErrors] = useState<Errors>({})
 
   const groupOptions = state.groups.filter((group) => group.type === type)
+  const parcelCount = Number(installments)
+  const isEditingParcel = Boolean(transaction?.installment)
 
   const changeType = (next: TxType) => {
     setType(next)
@@ -43,6 +70,21 @@ export function TransactionForm({ transaction, defaultDate, onClose }: Props) {
     if (!current || current.type !== next) {
       setGroupId(state.groups.find((group) => group.type === next)?.id ?? '')
     }
+  }
+
+  const changeInstallments = (value: string) => {
+    const previous = Number(installments)
+    setInstallments(value)
+    const count = Number(value)
+    if (count > 1) {
+      setRecurrence('once')
+      if (previous <= 1) setPaid(false)
+    }
+  }
+
+  const changeRecurrence = (next: Recurrence) => {
+    if (next === 'monthly' && parcelCount > 1) setInstallments('1')
+    setRecurrence(next)
   }
 
   const handleSubmit = (event: FormEvent) => {
@@ -53,28 +95,45 @@ export function TransactionForm({ transaction, defaultDate, onClose }: Props) {
     if (parsed === null || parsed <= 0) nextErrors.amount = 'Informe um valor maior que zero.'
     if (!date) nextErrors.date = 'Informe a data.'
     if (!groupId) nextErrors.groupId = 'Selecione um grupo.'
+    if (
+      !transaction &&
+      (!Number.isInteger(parcelCount) || parcelCount < 1 || parcelCount > 60)
+    ) {
+      nextErrors.installments = 'Escolha entre 1 e 60 parcelas.'
+    }
 
     if (Object.keys(nextErrors).length > 0) {
       setErrors(nextErrors)
       return
     }
 
-    const payload = {
+    const base: Omit<TransactionInput, 'amount' | 'paid' | 'installment'> = {
       description: description.trim(),
-      amount: round2(parsed as number),
       date,
       type,
       groupId,
-      priority: type === 'income' ? ('priority' as Priority) : priority,
-      recurrence,
+      priority: type === 'income' ? 'priority' : priority,
+      recurrence: isEditingParcel ? 'once' : recurrence,
+      paymentMethod,
       notes: notes.trim() || undefined,
     }
+    const value = round2(parsed as number)
 
     if (transaction) {
-      updateTransaction(transaction.id, payload)
+      updateTransaction(transaction.id, {
+        ...base,
+        amount: value,
+        ...(transaction.installment ? { installment: transaction.installment } : {}),
+      })
+      if (paid !== isPaid(state, statusKey, transaction)) {
+        setPaymentStatus([statusKey], paid)
+      }
       toast('Lançamento atualizado.')
+    } else if (parcelCount > 1) {
+      addTransactions(buildInstallments(base, value, date, parcelCount, uid(), paid))
+      toast(`${parcelCount} parcelas adicionadas.`)
     } else {
-      addTransaction(payload)
+      addTransaction({ ...base, amount: value, paid })
       toast('Lançamento adicionado.')
     }
     onClose()
@@ -84,8 +143,9 @@ export function TransactionForm({ transaction, defaultDate, onClose }: Props) {
     if (!transaction) return
     const ok = await confirm({
       title: 'Excluir lançamento?',
-      message:
-        transaction.recurrence === 'monthly'
+      message: transaction.installment
+        ? `A parcela "${transaction.description}" será removida. As demais parcelas continuam salvas.`
+        : transaction.recurrence === 'monthly'
           ? `"${transaction.description}" é um lançamento fixo mensal e será removido de todos os meses.`
           : `"${transaction.description}" será removido permanentemente.`,
       confirmLabel: 'Excluir',
@@ -195,11 +255,62 @@ export function TransactionForm({ transaction, defaultDate, onClose }: Props) {
                 { value: 'once', label: 'Única' },
                 { value: 'monthly', label: 'Fixa mensal' },
               ]}
-              onChange={setRecurrence}
+              onChange={changeRecurrence}
               className="segmented-full"
             />
           </Field>
         </div>
+
+        <div className="form-row">
+          <Field
+            label="Forma de pagamento"
+            htmlFor="tx-payment-method"
+            hint={paymentMethod === 'credit' ? 'Permite dividir em parcelas.' : undefined}
+          >
+            <Select
+              id="tx-payment-method"
+              value={paymentMethod}
+              onChange={(event) => setPaymentMethod(event.target.value as PaymentMethod)}
+            >
+              <option value="debit">Débito</option>
+              <option value="credit">Crédito</option>
+            </Select>
+          </Field>
+          <Field label="Situação" hint="Você também pode alterar isso na lista de lançamentos.">
+            <Segmented
+              value={paid ? 'paid' : 'pending'}
+              ariaLabel="Situação do pagamento"
+              options={[
+                { value: 'paid', label: 'Pago' },
+                { value: 'pending', label: 'Pendente' },
+              ]}
+              onChange={(value) => setPaid(value === 'paid')}
+              className="segmented-full"
+            />
+          </Field>
+        </div>
+
+        {!transaction && (
+          <Field
+            label="Parcelamento"
+            htmlFor="tx-installments"
+            error={errors.installments}
+            hint="Deixe 1 para pagamento à vista. Parcelas são criadas mensalmente a partir da data escolhida."
+          >
+            <div className="installment-input">
+              <Input
+                id="tx-installments"
+                type="number"
+                min={1}
+                max={60}
+                step={1}
+                value={installments}
+                onChange={(event) => changeInstallments(event.target.value)}
+              />
+              <span>{parcelCount > 1 ? 'parcelas' : 'à vista'}</span>
+            </div>
+          </Field>
+        )}
 
         {type === 'expense' && (
           <Field
@@ -250,7 +361,7 @@ export function TransactionForm({ transaction, defaultDate, onClose }: Props) {
         <Field
           label="Observações"
           htmlFor="tx-notes"
-          hint="Opcional. Use para detalhes como parcelas, local ou forma de pagamento."
+          hint="Opcional. Use para detalhes como local, pedido ou cartão."
         >
           <Textarea
             id="tx-notes"
@@ -262,11 +373,33 @@ export function TransactionForm({ transaction, defaultDate, onClose }: Props) {
           />
         </Field>
 
-        {recurrence === 'monthly' && (
+        {isEditingParcel && transaction?.installment && (
+          <div className="notice notice-info">
+            <Icon name="card" size={16} />
+            <p>
+              Esta é a parcela {transaction.installment.number} de {transaction.installment.total}.
+              Alterar valor ou data afeta apenas esta parcela.
+            </p>
+          </div>
+        )}
+
+        {!transaction && parcelCount > 1 && (
+          <div className="notice notice-info">
+            <Icon name="card" size={16} />
+            <p>
+              Serão criadas {parcelCount} parcelas mensais a partir de{' '}
+              {date.split('-').reverse().join('/')}. Você poderá marcar cada uma como paga na lista
+              de lançamentos.
+            </p>
+          </div>
+        )}
+
+        {recurrence === 'monthly' && !isEditingParcel && (
           <div className="notice notice-info">
             <Icon name="repeat" size={16} />
             <p>
-              Este lançamento será repetido todos os meses a partir de {date.split('-').reverse().join('/')}.
+              Este lançamento será repetido todos os meses a partir de{' '}
+              {date.split('-').reverse().join('/')}.
               Editar ou excluir aqui afeta todas as ocorrências.
             </p>
           </div>

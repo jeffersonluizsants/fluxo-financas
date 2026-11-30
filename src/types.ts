@@ -1,6 +1,7 @@
 export type TxType = 'income' | 'expense'
 export type Priority = 'priority' | 'non_priority'
 export type Recurrence = 'once' | 'monthly'
+export type PaymentMethod = 'debit' | 'credit'
 export type Theme = 'light' | 'dark'
 
 export interface Group {
@@ -13,6 +14,13 @@ export interface Group {
   budget: number
 }
 
+export interface InstallmentInfo {
+  /** Identificador compartilhado por todas as parcelas do mesmo plano. */
+  id: string
+  number: number
+  total: number
+}
+
 export interface Transaction {
   id: string
   description: string
@@ -23,9 +31,16 @@ export interface Transaction {
   groupId: string
   priority: Priority
   recurrence: Recurrence
+  /** Forma de pagamento. Padrão: débito. */
+  paymentMethod?: PaymentMethod
+  /** Preenchido quando o lançamento faz parte de um parcelamento. */
+  installment?: InstallmentInfo
   notes?: string
   createdAt: string
 }
+
+/** Dados enviados ao criar um lançamento. `paid` define a situação inicial. */
+export type TransactionInput = Omit<Transaction, 'id' | 'createdAt'> & { paid?: boolean }
 
 export interface Settings {
   name: string
@@ -36,6 +51,12 @@ export interface AppState {
   version: number
   groups: Group[]
   transactions: Transaction[]
+  /**
+   * Situação de pagamento por ocorrência: `id` (lançamento único/base) ou
+   * `id@YYYY-MM` (ocorrência específica de um lançamento fixo mensal).
+   * Ausência significa "pago", preservando o comportamento dos dados antigos.
+   */
+  payments: Record<string, boolean>
   settings: Settings
   theme: Theme
 }

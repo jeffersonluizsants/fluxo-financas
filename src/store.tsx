@@ -8,8 +8,9 @@ import {
   useState,
   type ReactNode,
 } from 'react'
-import type { AppState, Group, Settings, Theme, Transaction } from './types'
+import type { AppState, Group, Settings, Theme, Transaction, TransactionInput } from './types'
 import { createEmptyState, createSeedState } from './lib/seed'
+import { uid } from './lib/id'
 import { setMoneyHidden } from './lib/money'
 import { ApiError, api, type SessionUser } from './lib/api'
 
@@ -19,11 +20,6 @@ export const PRIVACY_KEY = 'fluxo.privacy'
 
 export type AuthStatus = 'loading' | 'anonymous' | 'ready' | 'error'
 export type SyncStatus = 'idle' | 'saving' | 'saved' | 'error'
-
-function uid(): string {
-  if (typeof crypto !== 'undefined' && 'randomUUID' in crypto) return crypto.randomUUID()
-  return `id-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`
-}
 
 function readTheme(): Theme {
   try {
@@ -56,6 +52,11 @@ export function isValidState(value: unknown): value is AppState {
     return false
   }
 
+  if (v.payments !== undefined) {
+    if (!v.payments || typeof v.payments !== 'object' || Array.isArray(v.payments)) return false
+    if (!Object.values(v.payments).every((paid) => typeof paid === 'boolean')) return false
+  }
+
   const groupsOk = v.groups.every((item) => {
     if (!item || typeof item !== 'object') return false
     const g = item as Record<string, unknown>
@@ -73,17 +74,31 @@ export function isValidState(value: unknown): value is AppState {
   return v.transactions.every((item) => {
     if (!item || typeof item !== 'object') return false
     const t = item as Record<string, unknown>
+    if (
+      typeof t.id !== 'string' ||
+      typeof t.description !== 'string' ||
+      typeof t.amount !== 'number' ||
+      !Number.isFinite(t.amount) ||
+      typeof t.date !== 'string' ||
+      !/^\d{4}-\d{2}-\d{2}$/.test(t.date) ||
+      (t.type !== 'income' && t.type !== 'expense') ||
+      typeof t.groupId !== 'string' ||
+      (t.priority !== 'priority' && t.priority !== 'non_priority') ||
+      (t.recurrence !== 'once' && t.recurrence !== 'monthly') ||
+      (t.paymentMethod !== undefined && t.paymentMethod !== 'debit' && t.paymentMethod !== 'credit')
+    ) {
+      return false
+    }
+    if (t.installment === undefined) return true
+    if (!t.installment || typeof t.installment !== 'object') return false
+    const i = t.installment as Record<string, unknown>
     return (
-      typeof t.id === 'string' &&
-      typeof t.description === 'string' &&
-      typeof t.amount === 'number' &&
-      Number.isFinite(t.amount) &&
-      typeof t.date === 'string' &&
-      /^\d{4}-\d{2}-\d{2}$/.test(t.date) &&
-      (t.type === 'income' || t.type === 'expense') &&
-      typeof t.groupId === 'string' &&
-      (t.priority === 'priority' || t.priority === 'non_priority') &&
-      (t.recurrence === 'once' || t.recurrence === 'monthly')
+      typeof i.id === 'string' &&
+      Number.isInteger(i.number) &&
+      Number.isInteger(i.total) &&
+      (i.number as number) >= 1 &&
+      (i.total as number) >= (i.number as number) &&
+      (i.total as number) <= 60
     )
   })
 }
@@ -116,15 +131,51 @@ function normalizeState(state: AppState): AppState {
 
   const groupIds = new Set(groups.map((g) => g.id))
   const transactions = state.transactions.map((t) => {
-    if (groupIds.has(t.groupId)) return t
-    const fallback = groups.find((g) => g.type === t.type) ?? groups[0]
-    return { ...t, groupId: fallback.id }
+    const withGroup = groupIds.has(t.groupId)
+      ? t
+      : {
+          ...t,
+          groupId: (groups.find((g) => g.type === t.type) ?? groups[0]).id,
+        }
+
+    let installment: Transaction['installment']
+    if (t.installment) {
+      const { id, number, total } = t.installment
+      if (
+        typeof id === 'string' &&
+        Number.isInteger(number) &&
+        Number.isInteger(total) &&
+        number >= 1 &&
+        total >= number &&
+        total <= 60
+      ) {
+        installment = { id, number, total }
+      }
+    }
+
+    return {
+      ...withGroup,
+      paymentMethod: (t.paymentMethod === 'credit' ? 'credit' : 'debit') as Transaction['paymentMethod'],
+      ...(installment ? { installment } : {}),
+    }
   })
+
+  const payments: Record<string, boolean> = {}
+  if (state.payments && typeof state.payments === 'object') {
+    for (const [key, paid] of Object.entries(state.payments)) {
+      if (typeof paid === 'boolean') payments[key] = paid
+    }
+  }
+  const transactionIds = new Set(transactions.map((t) => t.id))
+  for (const key of Object.keys(payments)) {
+    if (!transactionIds.has(key.split('@')[0])) delete payments[key]
+  }
 
   return {
     version: 1,
     groups,
     transactions,
+    payments,
     settings: {
       name: typeof state.settings?.name === 'string' ? state.settings.name : '',
       initialBalance: Number.isFinite(state.settings?.initialBalance)
@@ -149,9 +200,12 @@ interface StoreContextValue {
   login: (email: string, password: string) => Promise<void>
   register: (name: string, email: string, password: string) => Promise<void>
   logout: () => Promise<void>
-  addTransaction: (input: Omit<Transaction, 'id' | 'createdAt'>) => void
+  addTransaction: (input: TransactionInput) => void
+  addTransactions: (inputs: TransactionInput[]) => void
   updateTransaction: (id: string, patch: Partial<Omit<Transaction, 'id' | 'createdAt'>>) => void
   deleteTransaction: (id: string) => void
+  deleteTransactions: (ids: string[]) => void
+  setPaymentStatus: (keys: string[], paid: boolean) => void
   addGroup: (input: Omit<Group, 'id'>) => void
   updateGroup: (id: string, patch: Partial<Omit<Group, 'id'>>) => void
   deleteGroup: (id: string) => void
@@ -339,13 +393,36 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       .catch(() => setSync('error'))
   }, [status])
 
-  const addTransaction = useCallback((input: Omit<Transaction, 'id' | 'createdAt'>) => {
+  const addTransaction = useCallback((input: TransactionInput) => {
+    const { paid, ...transaction } = {
+      ...input,
+      id: uid(),
+      createdAt: new Date().toISOString(),
+    }
     setState((s) => ({
       ...s,
-      transactions: [
-        ...s.transactions,
-        { ...input, id: uid(), createdAt: new Date().toISOString() },
-      ],
+      transactions: [...s.transactions, transaction],
+      payments: { ...s.payments, [transaction.id]: paid ?? true },
+    }))
+  }, [])
+
+  const addTransactions = useCallback((inputs: TransactionInput[]) => {
+    if (!inputs.length) return
+    const created = inputs.map((input) => {
+      const { paid, ...transaction } = {
+        ...input,
+        id: uid(),
+        createdAt: new Date().toISOString(),
+      }
+      return { transaction, paid: paid ?? true }
+    })
+    setState((s) => ({
+      ...s,
+      transactions: [...s.transactions, ...created.map((item) => item.transaction)],
+      payments: {
+        ...s.payments,
+        ...Object.fromEntries(created.map((item) => [item.transaction.id, item.paid])),
+      },
     }))
   }, [])
 
@@ -360,7 +437,39 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   )
 
   const deleteTransaction = useCallback((id: string) => {
-    setState((s) => ({ ...s, transactions: s.transactions.filter((t) => t.id !== id) }))
+    setState((s) => {
+      const payments = { ...s.payments }
+      delete payments[id]
+      for (const key of Object.keys(payments)) {
+        if (key.startsWith(`${id}@`)) delete payments[key]
+      }
+      return { ...s, transactions: s.transactions.filter((t) => t.id !== id), payments }
+    })
+  }, [])
+
+  const deleteTransactions = useCallback((ids: string[]) => {
+    if (!ids.length) return
+    const targets = new Set(ids)
+    setState((s) => {
+      const payments = { ...s.payments }
+      for (const key of Object.keys(payments)) {
+        if (targets.has(key.split('@')[0])) delete payments[key]
+      }
+      return {
+        ...s,
+        transactions: s.transactions.filter((t) => !targets.has(t.id)),
+        payments,
+      }
+    })
+  }, [])
+
+  const setPaymentStatus = useCallback((keys: string[], paid: boolean) => {
+    if (!keys.length) return
+    setState((s) => {
+      const payments = { ...s.payments }
+      for (const key of keys) payments[key] = paid
+      return { ...s, payments }
+    })
   }, [])
 
   const addGroup = useCallback((input: Omit<Group, 'id'>) => {
@@ -456,8 +565,11 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       register,
       logout,
       addTransaction,
+      addTransactions,
       updateTransaction,
       deleteTransaction,
+      deleteTransactions,
+      setPaymentStatus,
       addGroup,
       updateGroup,
       deleteGroup,
@@ -482,8 +594,11 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       register,
       logout,
       addTransaction,
+      addTransactions,
       updateTransaction,
       deleteTransaction,
+      deleteTransactions,
+      setPaymentStatus,
       addGroup,
       updateGroup,
       deleteGroup,

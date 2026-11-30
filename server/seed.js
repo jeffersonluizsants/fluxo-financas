@@ -19,6 +19,7 @@ export function createStarterState(name = '') {
     version: 1,
     groups: STARTER_GROUPS.map((group) => ({ ...group })),
     transactions: [],
+    payments: {},
     settings: { name, initialBalance: 0 },
     theme: 'light',
   }

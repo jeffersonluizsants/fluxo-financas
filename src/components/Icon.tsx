@@ -90,6 +90,13 @@ const icons = {
       <path d="M18 12a2 2 0 0 0 0 4h4v-4Z" />
     </>
   ),
+  card: (
+    <>
+      <rect x="2" y="5" width="20" height="14" rx="2" />
+      <path d="M2 10h20" />
+      <path d="M6 15h4" />
+    </>
+  ),
   target: (
     <>
       <circle cx="12" cy="12" r="10" />

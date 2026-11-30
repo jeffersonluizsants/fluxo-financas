@@ -1,21 +1,23 @@
 import { useState } from 'react'
-import type { Priority, Transaction, TxType } from '../types'
+import type { Priority, TxType } from '../types'
 import { useStore } from '../store'
 import { useConfirm, useToast } from '../components/feedback'
-import { groupById, occurrencesForMonth } from '../lib/analytics'
+import { groupById, occurrencesForMonth, type TxOccurrence } from '../lib/analytics'
 import { formatDate, monthLabel, monthShort } from '../lib/date'
 import { formatMoney } from '../lib/money'
+import { isPaid, transactionIdFromKey } from '../lib/payments'
 import { Badge, Button, Card, EmptyState, IconButton, Input, Select } from '../components/ui'
 import { Icon } from '../components/Icon'
 
 interface Props {
   month: string
   onNewTransaction: () => void
-  onEditTransaction: (transaction: Transaction) => void
+  onEditTransaction: (transaction: TxOccurrence['tx'], key: string) => void
 }
 
 type TypeFilter = 'all' | TxType
 type PriorityFilter = 'all' | Priority
+type StatusFilter = 'all' | 'paid' | 'pending'
 
 function normalizeText(value: string): string {
   return value
@@ -25,7 +27,7 @@ function normalizeText(value: string): string {
 }
 
 export function Transactions({ month, onNewTransaction, onEditTransaction }: Props) {
-  const { state, deleteTransaction } = useStore()
+  const { state, deleteTransaction, deleteTransactions, setPaymentStatus } = useStore()
   const confirm = useConfirm()
   const toast = useToast()
 
@@ -33,20 +35,25 @@ export function Transactions({ month, onNewTransaction, onEditTransaction }: Pro
   const [typeFilter, setTypeFilter] = useState<TypeFilter>('all')
   const [groupFilter, setGroupFilter] = useState('all')
   const [priorityFilter, setPriorityFilter] = useState<PriorityFilter>('all')
+  const [statusFilter, setStatusFilter] = useState<StatusFilter>('all')
   const [allMonths, setAllMonths] = useState(false)
+  const [selected, setSelected] = useState<string[]>([])
 
-  const rows = allMonths
+  const rows: TxOccurrence[] = allMonths
     ? state.transactions
         .map((tx) => ({ tx, date: tx.date, key: tx.id }))
         .sort((a, b) => b.date.localeCompare(a.date))
     : occurrencesForMonth(state.transactions, month)
 
   const query = normalizeText(search.trim())
-  const filtered = rows.filter(({ tx }) => {
+  const filtered = rows.filter(({ tx, key }) => {
     if (typeFilter !== 'all' && tx.type !== typeFilter) return false
     if (groupFilter !== 'all' && tx.groupId !== groupFilter) return false
     if (priorityFilter !== 'all') {
       if (tx.type !== 'expense' || tx.priority !== priorityFilter) return false
+    }
+    if (statusFilter !== 'all') {
+      if (isPaid(state, key, tx) !== (statusFilter === 'paid')) return false
     }
     if (query) {
       const group = groupById(state.groups, tx.groupId)
@@ -59,32 +66,87 @@ export function Transactions({ month, onNewTransaction, onEditTransaction }: Pro
   })
 
   const totals = filtered.reduce(
-    (acc, { tx }) => {
+    (acc, { tx, key }) => {
       if (tx.type === 'income') acc.income += tx.amount
       else acc.expense += tx.amount
+      if (!isPaid(state, key, tx)) {
+        acc.pending += tx.amount
+        acc.pendingCount += 1
+      }
       return acc
     },
-    { income: 0, expense: 0 },
+    { income: 0, expense: 0, pending: 0, pendingCount: 0 },
   )
   const net = totals.income - totals.expense
   const hasFilters =
     search.trim() !== '' ||
     typeFilter !== 'all' ||
     groupFilter !== 'all' ||
-    priorityFilter !== 'all'
+    priorityFilter !== 'all' ||
+    statusFilter !== 'all'
 
   const clearFilters = () => {
     setSearch('')
     setTypeFilter('all')
     setGroupFilter('all')
     setPriorityFilter('all')
+    setStatusFilter('all')
   }
 
-  const handleDelete = async (tx: Transaction) => {
+  const selectedKeys = new Set(selected)
+  const activeSelected = filtered.filter((row) => selectedKeys.has(row.key))
+  const allSelected = filtered.length > 0 && activeSelected.length === filtered.length
+
+  const toggleRow = (key: string) => {
+    setSelected((current) =>
+      current.includes(key) ? current.filter((item) => item !== key) : [...current, key],
+    )
+  }
+
+  const toggleAll = () => {
+    setSelected(allSelected ? [] : filtered.map((row) => row.key))
+  }
+
+  const clearSelection = () => setSelected([])
+
+  const markSelected = (paid: boolean) => {
+    const keys = activeSelected.map((row) => row.key)
+    if (!keys.length) return
+    setPaymentStatus(keys, paid)
+    toast(paid ? `${keys.length} lançamento(s) marcado(s) como pagos.` : `${keys.length} lançamento(s) marcado(s) como pendentes.`)
+    clearSelection()
+  }
+
+  const handleDeleteSelected = async () => {
+    const ids = [...new Set(activeSelected.map((row) => transactionIdFromKey(row.key)))]
+    if (!ids.length) return
+    const hasRecurring = activeSelected.some((row) => row.tx.recurrence === 'monthly')
+    const ok = await confirm({
+      title: `Excluir ${ids.length} lançamento(s)?`,
+      message: hasRecurring
+        ? 'Entre os selecionados há lançamentos fixos mensais: eles serão removidos de todos os meses.'
+        : 'Os lançamentos selecionados serão removidos permanentemente.',
+      confirmLabel: 'Excluir',
+      tone: 'danger',
+    })
+    if (!ok) return
+    deleteTransactions(ids)
+    clearSelection()
+    toast(`${ids.length} lançamento(s) excluído(s).`, 'info')
+  }
+
+  const togglePaid = (row: TxOccurrence) => {
+    const paid = !isPaid(state, row.key, row.tx)
+    setPaymentStatus([row.key], paid)
+    toast(paid ? 'Marcado como pago.' : 'Marcado como pendente.', 'info')
+  }
+
+  const handleDelete = async (tx: TxOccurrence['tx']) => {
     const ok = await confirm({
       title: 'Excluir lançamento?',
-      message:
-        tx.recurrence === 'monthly'
+      message: tx.installment
+        ? `A parcela "${tx.description}" será removida. As demais parcelas continuam salvas.`
+        : tx.recurrence === 'monthly'
           ? `"${tx.description}" é um lançamento fixo mensal e será removido de todos os meses.`
           : `"${tx.description}" será removido permanentemente.`,
       confirmLabel: 'Excluir',
@@ -92,6 +154,7 @@ export function Transactions({ month, onNewTransaction, onEditTransaction }: Pro
     })
     if (!ok) return
     deleteTransaction(tx.id)
+    setSelected((current) => current.filter((key) => transactionIdFromKey(key) !== tx.id))
     toast('Lançamento excluído.', 'info')
   }
 
@@ -153,11 +216,24 @@ export function Transactions({ month, onNewTransaction, onEditTransaction }: Pro
               <option value="non_priority">Não prioritários</option>
             </Select>
 
+            <Select
+              value={statusFilter}
+              onChange={(event) => setStatusFilter(event.target.value as StatusFilter)}
+              aria-label="Filtrar por situação"
+            >
+              <option value="all">Todas as situações</option>
+              <option value="paid">Pagos</option>
+              <option value="pending">Pendentes</option>
+            </Select>
+
             <label className="switch">
               <input
                 type="checkbox"
                 checked={allMonths}
-                onChange={(event) => setAllMonths(event.target.checked)}
+                onChange={(event) => {
+                  setAllMonths(event.target.checked)
+                  clearSelection()
+                }}
               />
               <span className="switch-track">
                 <span className="switch-thumb" />
@@ -199,7 +275,32 @@ export function Transactions({ month, onNewTransaction, onEditTransaction }: Pro
           <span>Resultado</span>
           <strong className={net >= 0 ? 'positive' : 'negative'}>{formatMoney(net)}</strong>
         </div>
+        <div className="summary-item">
+          <span>Pendentes ({totals.pendingCount})</span>
+          <strong className="warning-text">{formatMoney(totals.pending)}</strong>
+        </div>
       </div>
+
+      {activeSelected.length > 0 && (
+        <div className="bulk-bar">
+          <span>
+            <Icon name="check" size={15} />
+            {activeSelected.length} selecionado(s)
+          </span>
+          <div className="bulk-actions">
+            <Button size="sm" icon="check" onClick={() => markSelected(true)}>
+              Marcar pagos
+            </Button>
+            <Button size="sm" icon="clock" onClick={() => markSelected(false)}>
+              Marcar pendentes
+            </Button>
+            <Button size="sm" variant="danger" icon="trash" onClick={handleDeleteSelected}>
+              Excluir
+            </Button>
+            <IconButton icon="x" label="Limpar seleção" onClick={clearSelection} />
+          </div>
+        </div>
+      )}
 
       <Card className="table-card">
         {filtered.length > 0 ? (
@@ -207,20 +308,40 @@ export function Transactions({ month, onNewTransaction, onEditTransaction }: Pro
             <table className="table">
               <thead>
                 <tr>
+                  <th className="col-select">
+                    <input
+                      type="checkbox"
+                      checked={allSelected}
+                      onChange={toggleAll}
+                      aria-label="Selecionar todos os lançamentos exibidos"
+                    />
+                  </th>
                   <th className="col-date">Data</th>
                   <th>Descrição</th>
                   <th className="col-group">Grupo</th>
                   <th className="col-priority">Prioridade</th>
+                  <th className="col-status">Situação</th>
                   <th className="col-amount">Valor</th>
                   <th className="col-actions" aria-label="Ações" />
                 </tr>
               </thead>
               <tbody>
-                {filtered.map(({ tx, date, key }) => {
+                {filtered.map((row) => {
+                  const { tx, date, key } = row
                   const group = groupById(state.groups, tx.groupId)
                   const isIncome = tx.type === 'income'
+                  const paid = isPaid(state, key, tx)
+                  const hasMeta = tx.paymentMethod === 'credit' || Boolean(tx.installment)
                   return (
-                    <tr key={key}>
+                    <tr key={key} className={selectedKeys.has(key) ? 'row-selected' : ''}>
+                      <td className="col-select">
+                        <input
+                          type="checkbox"
+                          checked={selectedKeys.has(key)}
+                          onChange={() => toggleRow(key)}
+                          aria-label={`Selecionar ${tx.description}`}
+                        />
+                      </td>
                       <td className="col-date nowrap">
                         {formatDate(date)}
                         {tx.recurrence === 'monthly' && (
@@ -233,6 +354,20 @@ export function Transactions({ month, onNewTransaction, onEditTransaction }: Pro
                         <div className="tx-desc">
                           <strong>{tx.description}</strong>
                           {tx.notes && <small>{tx.notes}</small>}
+                          {hasMeta && (
+                            <div className="tx-meta">
+                              {tx.paymentMethod === 'credit' && (
+                                <span className="tx-tag" title="Pagamento a crédito">
+                                  <Icon name="card" size={11} /> Crédito
+                                </span>
+                              )}
+                              {tx.installment && (
+                                <span className="tx-tag" title="Parcela do plano">
+                                  {tx.installment.number}/{tx.installment.total}
+                                </span>
+                              )}
+                            </div>
+                          )}
                         </div>
                       </td>
                       <td className="col-group">
@@ -255,7 +390,23 @@ export function Transactions({ month, onNewTransaction, onEditTransaction }: Pro
                           </Badge>
                         )}
                       </td>
-                      <td className={`col-amount nowrap ${isIncome ? 'income' : 'expense'}`}>
+                      <td className="col-status">
+                        <div className="status-cell">
+                          <Badge tone={paid ? 'success' : 'warning'} dot>
+                            {paid ? 'Pago' : 'Pendente'}
+                          </Badge>
+                          <IconButton
+                            icon={paid ? 'clock' : 'check'}
+                            label={paid ? 'Marcar como pendente' : 'Marcar como pago'}
+                            onClick={() => togglePaid(row)}
+                          />
+                        </div>
+                      </td>
+                      <td
+                        className={`col-amount nowrap ${isIncome ? 'income' : 'expense'} ${
+                          paid ? '' : 'pending-amount'
+                        }`}
+                      >
                         {isIncome ? '+' : '−'} {formatMoney(tx.amount)}
                       </td>
                       <td className="col-actions">
@@ -263,7 +414,7 @@ export function Transactions({ month, onNewTransaction, onEditTransaction }: Pro
                           <IconButton
                             icon="edit"
                             label="Editar lançamento"
-                            onClick={() => onEditTransaction(tx)}
+                            onClick={() => onEditTransaction(tx, key)}
                           />
                           <IconButton
                             icon="trash"

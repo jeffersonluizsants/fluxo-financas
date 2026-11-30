@@ -49,7 +49,7 @@ function useHashRoute() {
 function Shell() {
   const { route, navigate } = useHashRoute()
   const [month, setMonth] = useState(currentMonth)
-  const [form, setForm] = useState<{ transaction?: Transaction } | null>(null)
+  const [form, setForm] = useState<{ transaction?: Transaction; paymentKey?: string } | null>(null)
 
   const defaultDate = month === currentMonth() ? todayISO() : dateInMonth(month, 1)
 
@@ -74,7 +74,7 @@ function Shell() {
           <Transactions
             month={month}
             onNewTransaction={() => setForm({})}
-            onEditTransaction={(transaction) => setForm({ transaction })}
+            onEditTransaction={(transaction, paymentKey) => setForm({ transaction, paymentKey })}
           />
         )}
         {route === 'grupos' && <Groups />}
@@ -85,8 +85,9 @@ function Shell() {
 
       {form && (
         <TransactionForm
-          key={form.transaction?.id ?? 'new'}
+          key={`${form.transaction?.id ?? 'new'}:${form.paymentKey ?? ''}`}
           transaction={form.transaction}
+          paymentKey={form.paymentKey}
           defaultDate={defaultDate}
           onClose={() => setForm(null)}
         />
