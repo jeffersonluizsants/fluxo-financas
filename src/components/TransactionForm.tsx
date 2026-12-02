@@ -144,7 +144,7 @@ export function TransactionForm({ transaction, paymentKey, defaultDate, onClose 
     const ok = await confirm({
       title: 'Excluir lançamento?',
       message: transaction.installment
-        ? `A parcela "${transaction.description}" será removida. As demais parcelas continuam salvas.`
+        ? `A parcela ${transaction.installment.number}/${transaction.installment.total} de "${transaction.description}" será removida junto com as parcelas seguintes do mesmo parcelamento. As anteriores continuam salvas.`
         : transaction.recurrence === 'monthly'
           ? `"${transaction.description}" é um lançamento fixo mensal e será removido de todos os meses.`
           : `"${transaction.description}" será removido permanentemente.`,

@@ -27,7 +27,7 @@ interface Props {
   month: string
   onNavigate: (route: Route) => void
   onNewTransaction: () => void
-  onEditTransaction: (transaction: Transaction) => void
+  onEditTransaction: (transaction: Transaction, key: string) => void
 }
 
 function Trend({
@@ -400,15 +400,15 @@ export function Dashboard({ month, onNavigate, onNewTransaction, onEditTransacti
         />
         {recent.length > 0 ? (
           <div className="tx-list">
-            {recent.map(({ tx, date }) => {
+            {recent.map(({ tx, date, key }) => {
               const group = state.groups.find((item) => item.id === tx.groupId)
               const isIncome = tx.type === 'income'
               return (
                 <button
                   type="button"
                   className="tx-row"
-                  key={tx.id}
-                  onClick={() => onEditTransaction(tx)}
+                  key={key}
+                  onClick={() => onEditTransaction(tx, key)}
                 >
                   <span
                     className="tx-emoji"

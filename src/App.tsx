@@ -67,7 +67,7 @@ function Shell() {
             month={month}
             onNavigate={navigate}
             onNewTransaction={() => setForm({})}
-            onEditTransaction={(transaction) => setForm({ transaction })}
+            onEditTransaction={(transaction, paymentKey) => setForm({ transaction, paymentKey })}
           />
         )}
         {route === 'lancamentos' && (

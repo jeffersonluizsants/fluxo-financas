@@ -36,16 +36,6 @@ function readTheme(): Theme {
   return 'light'
 }
 
-function readAccent(): string {
-  try {
-    const stored = localStorage.getItem('fluxo.accent')
-    if (isValidHex(stored)) return stored as string
-  } catch {
-    // localStorage indisponível
-  }
-  return DEFAULT_ACCENT
-}
-
 function readPrivacy(): boolean {
   try {
     return localStorage.getItem(PRIVACY_KEY) === '1'
@@ -281,7 +271,9 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const togglePrivacy = useCallback(() => setPrivacyState((value) => !value), [])
 
   const applyLoaded = useCallback((incoming: AppState) => {
-    const loaded = normalizeState({ ...incoming, theme: readTheme(), accent: readAccent() })
+    // O tema claro/escuro é uma preferência do dispositivo; a cor de destaque
+    // e o preset ficam na conta para acompanhar o usuário entre dispositivos.
+    const loaded = normalizeState({ ...incoming, theme: readTheme() })
     lastSyncedRef.current = loaded
     setState(loaded)
     setStatus('ready')
@@ -449,29 +441,61 @@ export function StoreProvider({ children }: { children: ReactNode }) {
 
   const updateTransaction = useCallback(
     (id: string, patch: Partial<Omit<Transaction, 'id' | 'createdAt'>>) => {
-      setState((s) => ({
-        ...s,
-        transactions: s.transactions.map((t) => (t.id === id ? { ...t, ...patch } : t)),
-      }))
+      setState((s) => {
+        const transactions = s.transactions.map((t) => (t.id === id ? { ...t, ...patch } : t))
+        // Ao deixar de ser mensal, as situações por mês ficam órfãs.
+        if (patch.recurrence === 'once') {
+          const payments = { ...s.payments }
+          for (const key of Object.keys(payments)) {
+            if (key.startsWith(`${id}@`)) delete payments[key]
+          }
+          return { ...s, transactions, payments }
+        }
+        return { ...s, transactions }
+      })
     },
     [],
   )
 
+  /**
+   * Excluir uma parcela remove também as parcelas seguintes do mesmo plano.
+   * Assim o comportamento é o mesmo na lista, no formulário e em lote.
+   */
+  const expandInstallments = (transactions: Transaction[], ids: Iterable<string>) => {
+    const targets = new Set(ids)
+    for (const tx of transactions) {
+      if (!tx.installment || !targets.has(tx.id)) continue
+      for (const other of transactions) {
+        if (
+          other.installment?.id === tx.installment.id &&
+          other.installment.number >= tx.installment.number
+        ) {
+          targets.add(other.id)
+        }
+      }
+    }
+    return targets
+  }
+
   const deleteTransaction = useCallback((id: string) => {
     setState((s) => {
+      const targets = expandInstallments(s.transactions, [id])
       const payments = { ...s.payments }
-      delete payments[id]
       for (const key of Object.keys(payments)) {
-        if (key.startsWith(`${id}@`)) delete payments[key]
+        if (targets.has(key.split('@')[0])) delete payments[key]
       }
-      return { ...s, transactions: s.transactions.filter((t) => t.id !== id), payments }
+      return {
+        ...s,
+        transactions: s.transactions.filter((t) => !targets.has(t.id)),
+        payments,
+      }
     })
   }, [])
 
   const deleteTransactions = useCallback((ids: string[]) => {
     if (!ids.length) return
-    const targets = new Set(ids)
     setState((s) => {
+      const targets = expandInstallments(s.transactions, ids)
       const payments = { ...s.payments }
       for (const key of Object.keys(payments)) {
         if (targets.has(key.split('@')[0])) delete payments[key]
@@ -569,6 +593,9 @@ export function StoreProvider({ children }: { children: ReactNode }) {
           ...seeded.settings,
           name: s.settings.name.trim() || seeded.settings.name,
         },
+        // A aparência é uma preferência do usuário: não some ao trocar os dados.
+        accent: s.accent,
+        themePreset: s.themePreset ?? 'default',
       }
     })
   }, [])
@@ -576,7 +603,12 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const clearAll = useCallback(() => {
     setState((s) => {
       const empty = createEmptyState(s.theme)
-      return { ...empty, settings: { ...empty.settings, name: s.settings.name } }
+      return {
+        ...empty,
+        settings: { ...empty.settings, name: s.settings.name },
+        accent: s.accent,
+        themePreset: s.themePreset ?? 'default',
+      }
     })
   }, [])
 

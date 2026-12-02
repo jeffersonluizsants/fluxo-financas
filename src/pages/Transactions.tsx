@@ -121,11 +121,21 @@ export function Transactions({ month, onNewTransaction, onEditTransaction }: Pro
     const ids = [...new Set(activeSelected.map((row) => transactionIdFromKey(row.key)))]
     if (!ids.length) return
     const hasRecurring = activeSelected.some((row) => row.tx.recurrence === 'monthly')
+    const hasInstallment = activeSelected.some((row) => row.tx.installment)
+    const parts = ['Os lançamentos selecionados serão removidos permanentemente.']
+    if (hasRecurring) {
+      parts.push(
+        'Lançamentos fixos mensais serão removidos de todos os meses.',
+      )
+    }
+    if (hasInstallment) {
+      parts.push(
+        'Ao excluir uma parcela, as parcelas seguintes do mesmo parcelamento também serão removidas.',
+      )
+    }
     const ok = await confirm({
       title: `Excluir ${ids.length} lançamento(s)?`,
-      message: hasRecurring
-        ? 'Entre os selecionados há lançamentos fixos mensais: eles serão removidos de todos os meses.'
-        : 'Os lançamentos selecionados serão removidos permanentemente.',
+      message: parts.join(' '),
       confirmLabel: 'Excluir',
       tone: 'danger',
     })
@@ -142,23 +152,10 @@ export function Transactions({ month, onNewTransaction, onEditTransaction }: Pro
   }
 
   const handleDelete = async (tx: TxOccurrence['tx']) => {
-    let idsToDelete = [tx.id]
-    let cascadeMsg = ''
-    if (tx.installment) {
-      const instId = tx.installment.id
-      const instNumber = tx.installment.number
-      const siblings = state.transactions.filter(
-        (t) => t.installment?.id === instId && t.installment.number >= instNumber,
-      )
-      if (siblings.length > 1) {
-        idsToDelete = siblings.map((t) => t.id)
-        cascadeMsg = ` Esta parcela é a ${tx.installment.number}/${tx.installment.total}: ao confirmar, as ${siblings.length - 1} parcela(s) seguinte(s) também serão excluídas.`
-      }
-    }
     const ok = await confirm({
       title: 'Excluir lançamento?',
       message: tx.installment
-        ? `A parcela "${tx.description}" será removida.${cascadeMsg} As parcelas anteriores continuam salvas.`
+        ? `A parcela ${tx.installment.number}/${tx.installment.total} de "${tx.description}" será removida junto com as parcelas seguintes do mesmo parcelamento. As anteriores continuam salvas.`
         : tx.recurrence === 'monthly'
           ? `"${tx.description}" é um lançamento fixo mensal e será removido de todos os meses.`
           : `"${tx.description}" será removido permanentemente.`,
@@ -166,9 +163,8 @@ export function Transactions({ month, onNewTransaction, onEditTransaction }: Pro
       tone: 'danger',
     })
     if (!ok) return
-    if (idsToDelete.length > 1) deleteTransactions(idsToDelete)
-    else deleteTransaction(tx.id)
-    setSelected((current) => current.filter((key) => !idsToDelete.includes(transactionIdFromKey(key))))
+    deleteTransaction(tx.id)
+    setSelected((current) => current.filter((key) => transactionIdFromKey(key) !== tx.id))
     toast('Lançamento excluído.', 'info')
   }
 

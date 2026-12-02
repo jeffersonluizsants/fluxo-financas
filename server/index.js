@@ -234,6 +234,8 @@ app.post('/api/auth/register', authRateLimit, async (req, res) => {
 
   await auth.saveState(user.id, createStarterState(name))
   const { token, maxAgeSeconds } = await auth.createSession(user.id)
+  // Limpeza oportunista: no Vercel não há timer de manutenção entre invocações.
+  auth.pruneExpiredSessions().catch(() => {})
   res.setHeader('Set-Cookie', sessionCookie(req, token, maxAgeSeconds))
   res.status(201).json({ user: publicUser(user) })
 })
@@ -253,6 +255,8 @@ app.post('/api/auth/login', authRateLimit, async (req, res) => {
   }
 
   const { token, maxAgeSeconds } = await auth.createSession(user.id)
+  // Limpeza oportunista: no Vercel não há timer de manutenção entre invocações.
+  auth.pruneExpiredSessions().catch(() => {})
   res.setHeader('Set-Cookie', sessionCookie(req, token, maxAgeSeconds))
   res.json({ user: publicUser(user) })
 })
@@ -282,7 +286,11 @@ app.get('/api/state', requireAuth, async (req, res) => {
     return
   }
   try {
-    res.json({ state: JSON.parse(row.data), updatedAt: row.updated_at })
+    const parsed = JSON.parse(row.data)
+    // Sanitiza também na leitura: estados antigos ou corrompidos não devem
+    // derrubar o cliente. Se nada aproveitável sobrar, entrega o estado inicial.
+    const clean = sanitizeState(parsed)
+    res.json({ state: clean ?? createStarterState(req.user.name), updatedAt: row.updated_at })
   } catch {
     res.json({ state: createStarterState(req.user.name), updatedAt: row.updated_at })
   }

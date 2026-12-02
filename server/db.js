@@ -28,6 +28,8 @@ const SCHEMA = `
 
   CREATE INDEX IF NOT EXISTS idx_sessions_user ON sessions(user_id);
 
+  CREATE INDEX IF NOT EXISTS idx_sessions_expires ON sessions(expires_at);
+
   CREATE TABLE IF NOT EXISTS states (
     user_id    TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
     data       TEXT NOT NULL,
