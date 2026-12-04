@@ -9,6 +9,7 @@ import { Icon } from './components/Icon'
 import { AuthScreen } from './pages/Auth'
 import { Dashboard } from './pages/Dashboard'
 import { Transactions } from './pages/Transactions'
+import { Investments } from './pages/Investments'
 import { Groups } from './pages/Groups'
 import { Forecast } from './pages/Forecast'
 import { Assistant } from './pages/Assistant'
@@ -18,6 +19,7 @@ import { currentMonth, dateInMonth, todayISO } from './lib/date'
 const ROUTES: Route[] = [
   'dashboard',
   'lancamentos',
+  'investimentos',
   'grupos',
   'previsao',
   'assistente',
@@ -77,6 +79,7 @@ function Shell() {
             onEditTransaction={(transaction, paymentKey) => setForm({ transaction, paymentKey })}
           />
         )}
+        {route === 'investimentos' && <Investments />}
         {route === 'grupos' && <Groups />}
         {route === 'previsao' && <Forecast onNavigate={navigate} />}
         {route === 'assistente' && <Assistant />}

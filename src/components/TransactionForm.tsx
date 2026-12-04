@@ -1,5 +1,6 @@
 import { useState, type FormEvent } from 'react'
 import type {
+  IncomeKind,
   PaymentMethod,
   Priority,
   Recurrence,
@@ -29,8 +30,14 @@ type Errors = Partial<
 >
 
 export function TransactionForm({ transaction, paymentKey, defaultDate, onClose }: Props) {
-  const { state, addTransaction, addTransactions, updateTransaction, deleteTransaction, setPaymentStatus } =
-    useStore()
+  const {
+    state,
+    addTransaction,
+    addTransactions,
+    updateTransaction,
+    deleteTransaction,
+    setPaymentStatus,
+  } = useStore()
   const toast = useToast()
   const confirm = useConfirm()
 
@@ -40,6 +47,11 @@ export function TransactionForm({ transaction, paymentKey, defaultDate, onClose 
     transaction ? transaction.amount.toFixed(2).replace('.', ',') : '',
   )
   const [date, setDate] = useState(transaction?.date ?? defaultDate)
+  const [dueDate, setDueDate] = useState(transaction?.dueDate ?? '')
+  const [incomeKind, setIncomeKind] = useState<IncomeKind>(
+    transaction?.incomeKind ??
+      (transaction?.recurrence === 'monthly' ? 'fixed' : 'variable'),
+  )
   const [groupId, setGroupId] = useState(
     transaction?.groupId ??
       state.groups.find((group) => group.type === (transaction?.type ?? 'expense'))?.id ??
@@ -66,6 +78,7 @@ export function TransactionForm({ transaction, paymentKey, defaultDate, onClose 
 
   const changeType = (next: TxType) => {
     setType(next)
+    if (next === 'income' && parcelCount > 1) setInstallments('1')
     const current = state.groups.find((group) => group.id === groupId)
     if (!current || current.type !== next) {
       setGroupId(state.groups.find((group) => group.type === next)?.id ?? '')
@@ -97,6 +110,7 @@ export function TransactionForm({ transaction, paymentKey, defaultDate, onClose 
     if (!groupId) nextErrors.groupId = 'Selecione um grupo.'
     if (
       !transaction &&
+      type === 'expense' &&
       (!Number.isInteger(parcelCount) || parcelCount < 1 || parcelCount > 60)
     ) {
       nextErrors.installments = 'Escolha entre 1 e 60 parcelas.'
@@ -110,11 +124,13 @@ export function TransactionForm({ transaction, paymentKey, defaultDate, onClose 
     const base: Omit<TransactionInput, 'amount' | 'paid' | 'installment'> = {
       description: description.trim(),
       date,
+      dueDate: dueDate || undefined,
       type,
       groupId,
       priority: type === 'income' ? 'priority' : priority,
       recurrence: isEditingParcel ? 'once' : recurrence,
-      paymentMethod,
+      paymentMethod: type === 'expense' ? paymentMethod : undefined,
+      incomeKind: type === 'income' ? incomeKind : undefined,
       notes: notes.trim() || undefined,
     }
     const value = round2(parsed as number)
@@ -129,7 +145,7 @@ export function TransactionForm({ transaction, paymentKey, defaultDate, onClose 
         setPaymentStatus([statusKey], paid)
       }
       toast('Lançamento atualizado.')
-    } else if (parcelCount > 1) {
+    } else if (type === 'expense' && parcelCount > 1) {
       addTransactions(buildInstallments(base, value, date, parcelCount, uid(), paid))
       toast(`${parcelCount} parcelas adicionadas.`)
     } else {
@@ -209,7 +225,7 @@ export function TransactionForm({ transaction, paymentKey, defaultDate, onClose 
           />
         </Field>
 
-        <div className="form-row">
+        <div className="form-row form-row-3">
           <Field label="Valor" htmlFor="tx-amount" error={errors.amount}>
             <div className={`money-input ${errors.amount ? 'invalid' : ''}`}>
               <span>R$</span>
@@ -223,12 +239,28 @@ export function TransactionForm({ transaction, paymentKey, defaultDate, onClose 
               />
             </div>
           </Field>
-          <Field label="Data" htmlFor="tx-date" error={errors.date}>
+          <Field
+            label={type === 'income' ? 'Data de entrada' : 'Data da compra'}
+            htmlFor="tx-date"
+            error={errors.date}
+          >
             <Input
               id="tx-date"
               type="date"
               value={date}
               onChange={(event) => setDate(event.target.value)}
+            />
+          </Field>
+          <Field
+            label={type === 'income' ? 'Data de recebimento' : 'Data de vencimento'}
+            htmlFor="tx-due-date"
+            hint="Opcional."
+          >
+            <Input
+              id="tx-due-date"
+              type="date"
+              value={dueDate}
+              onChange={(event) => setDueDate(event.target.value)}
             />
           </Field>
         </div>
@@ -262,26 +294,48 @@ export function TransactionForm({ transaction, paymentKey, defaultDate, onClose 
         </div>
 
         <div className="form-row">
-          <Field
-            label="Forma de pagamento"
-            htmlFor="tx-payment-method"
-            hint={paymentMethod === 'credit' ? 'Permite dividir em parcelas.' : undefined}
-          >
-            <Select
-              id="tx-payment-method"
-              value={paymentMethod}
-              onChange={(event) => setPaymentMethod(event.target.value as PaymentMethod)}
+          {type === 'expense' ? (
+            <Field
+              label="Forma de pagamento"
+              htmlFor="tx-payment-method"
+              hint={paymentMethod === 'credit' ? 'Permite dividir em parcelas.' : undefined}
             >
-              <option value="debit">Débito</option>
-              <option value="credit">Crédito</option>
-            </Select>
-          </Field>
+              <Select
+                id="tx-payment-method"
+                value={paymentMethod}
+                onChange={(event) => setPaymentMethod(event.target.value as PaymentMethod)}
+              >
+                <option value="debit">Débito</option>
+                <option value="credit">Crédito</option>
+              </Select>
+            </Field>
+          ) : (
+            <Field
+              label="Tipo de receita"
+              hint={
+                incomeKind === 'fixed'
+                  ? 'Salário, aluguel ou outra entrada previsível.'
+                  : 'Freelance, comissão ou entrada que varia.'
+              }
+            >
+              <Segmented
+                value={incomeKind}
+                ariaLabel="Tipo de receita"
+                options={[
+                  { value: 'fixed', label: 'Fixa' },
+                  { value: 'variable', label: 'Não fixa' },
+                ]}
+                onChange={setIncomeKind}
+                className="segmented-full"
+              />
+            </Field>
+          )}
           <Field label="Situação" hint="Você também pode alterar isso na lista de lançamentos.">
             <Segmented
               value={paid ? 'paid' : 'pending'}
-              ariaLabel="Situação do pagamento"
+              ariaLabel={type === 'income' ? 'Situação da receita' : 'Situação do pagamento'}
               options={[
-                { value: 'paid', label: 'Pago' },
+                { value: 'paid', label: type === 'income' ? 'Recebido' : 'Pago' },
                 { value: 'pending', label: 'Pendente' },
               ]}
               onChange={(value) => setPaid(value === 'paid')}
@@ -290,7 +344,7 @@ export function TransactionForm({ transaction, paymentKey, defaultDate, onClose 
           </Field>
         </div>
 
-        {!transaction && (
+        {!transaction && type === 'expense' && (
           <Field
             label="Parcelamento"
             htmlFor="tx-installments"
@@ -383,7 +437,7 @@ export function TransactionForm({ transaction, paymentKey, defaultDate, onClose 
           </div>
         )}
 
-        {!transaction && parcelCount > 1 && (
+        {!transaction && type === 'expense' && parcelCount > 1 && (
           <div className="notice notice-info">
             <Icon name="card" size={16} />
             <p>

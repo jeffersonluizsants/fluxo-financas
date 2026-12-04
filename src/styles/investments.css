@@ -1,0 +1,258 @@
+/* ============================================================
+   Fluxo — investimentos e calculadoras
+   ============================================================ */
+
+.investments-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1.3fr) minmax(360px, 0.8fr);
+  gap: 18px;
+  align-items: start;
+}
+
+.investments-card {
+  min-width: 0;
+}
+
+.investment-list {
+  display: flex;
+  flex-direction: column;
+}
+
+.investment-row {
+  display: grid;
+  grid-template-columns: 38px minmax(160px, 1fr) minmax(280px, 1.25fr) auto;
+  gap: 14px;
+  align-items: center;
+  padding: 14px 0;
+  border-top: 1px solid var(--border);
+}
+
+.investment-row:first-child {
+  padding-top: 0;
+  border-top: 0;
+}
+
+.investment-row:last-child {
+  padding-bottom: 0;
+}
+
+.investment-icon {
+  display: grid;
+  place-items: center;
+  width: 38px;
+  height: 38px;
+  border-radius: 11px;
+  background: var(--brand-soft);
+  color: var(--brand-ink);
+}
+
+.investment-main {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+
+.investment-main strong {
+  overflow: hidden;
+  font-size: 13.5px;
+  font-weight: 750;
+  letter-spacing: -0.015em;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.investment-main small {
+  overflow: hidden;
+  font-size: 10.5px;
+  line-height: 1.35;
+  color: var(--muted);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.investment-main em {
+  overflow: hidden;
+  font-size: 10.5px;
+  font-style: normal;
+  color: var(--text-soft);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.investment-values {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.investment-values > div {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.investment-values span {
+  font-size: 9.5px;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.investment-values strong {
+  font-size: 12.5px;
+  font-weight: 800;
+  letter-spacing: -0.015em;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.investment-values strong em {
+  display: block;
+  font-size: 10px;
+  font-style: normal;
+  font-weight: 700;
+  opacity: 0.82;
+}
+
+.investment-actions {
+  display: flex;
+  gap: 2px;
+}
+
+/* ------------------------------- Calculadoras ----------------------------- */
+
+.calculator-card .card-head {
+  margin-bottom: 14px;
+}
+
+.calc-tabs {
+  margin-bottom: 16px;
+}
+
+.calc-body {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.calc-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+}
+
+.calc-results {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 14px;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  background: var(--surface-2);
+}
+
+.calc-highlight {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--border);
+}
+
+.calc-highlight span {
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.calc-highlight strong {
+  font-size: 22px;
+  font-weight: 800;
+  letter-spacing: -0.035em;
+  font-variant-numeric: tabular-nums;
+}
+
+.calc-highlight small {
+  font-size: 10.5px;
+  color: var(--muted);
+}
+
+.calc-result-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  font-size: 11.5px;
+  color: var(--muted);
+}
+
+.calc-result-row strong {
+  font-weight: 700;
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
+}
+
+.calc-result-row strong.positive {
+  color: var(--green);
+}
+
+.calc-result-row strong.negative {
+  color: var(--red);
+}
+
+.calc-note {
+  margin-top: 14px;
+  font-size: 10.5px;
+  line-height: 1.5;
+  color: var(--muted);
+}
+
+@media (max-width: 1180px) {
+  .investments-layout {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 760px) {
+  .investment-row {
+    grid-template-columns: 38px minmax(0, 1fr) auto;
+    gap: 10px 12px;
+  }
+
+  .investment-values {
+    grid-column: 1 / -1;
+    padding-top: 4px;
+  }
+
+  .investment-main small,
+  .investment-main em {
+    white-space: normal;
+  }
+}
+
+@media (max-width: 520px) {
+  .investment-values {
+    grid-template-columns: 1fr;
+    gap: 7px;
+  }
+
+  .investment-values > div {
+    flex-direction: row;
+    align-items: baseline;
+    justify-content: space-between;
+  }
+
+  .investment-values strong em {
+    display: inline;
+    margin-left: 5px;
+  }
+
+  .calc-grid {
+    grid-template-columns: 1fr;
+  }
+}

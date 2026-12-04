@@ -539,6 +539,10 @@ a {
   gap: 14px;
 }
 
+.form-row-3 {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
 .form-actions {
   display: flex;
   justify-content: flex-end;
@@ -960,6 +964,12 @@ a {
 
 .page-stack {
   animation: page-in 0.25s ease-out;
+}
+
+@media (max-width: 620px) {
+  .form-row-3 {
+    grid-template-columns: 1fr;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {

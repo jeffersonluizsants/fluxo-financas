@@ -24,5 +24,6 @@ export function createStarterState(name = '') {
     theme: 'light',
     accent: '#0d9488',
     themePreset: 'default',
+    investments: [],
   }
 }

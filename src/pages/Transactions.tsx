@@ -3,7 +3,7 @@ import type { Priority, TxType } from '../types'
 import { useStore } from '../store'
 import { useConfirm, useToast } from '../components/feedback'
 import { groupById, occurrencesForMonth, type TxOccurrence } from '../lib/analytics'
-import { formatDate, monthLabel, monthShort } from '../lib/date'
+import { formatDate, formatFullDate, monthLabel, monthShort } from '../lib/date'
 import { formatMoney } from '../lib/money'
 import { isPaid, transactionIdFromKey } from '../lib/payments'
 import { Badge, Button, Card, EmptyState, IconButton, Input, Select } from '../components/ui'
@@ -147,8 +147,16 @@ export function Transactions({ month, onNewTransaction, onEditTransaction }: Pro
 
   const togglePaid = (row: TxOccurrence) => {
     const paid = !isPaid(state, row.key, row.tx)
+    const income = row.tx.type === 'income'
     setPaymentStatus([row.key], paid)
-    toast(paid ? 'Marcado como pago.' : 'Marcado como pendente.', 'info')
+    toast(
+      paid
+        ? income
+          ? 'Receita marcada como recebida.'
+          : 'Marcado como pago.'
+        : 'Marcado como pendente.',
+      'info',
+    )
   }
 
   const handleDelete = async (tx: TxOccurrence['tx']) => {
@@ -341,7 +349,11 @@ export function Transactions({ month, onNewTransaction, onEditTransaction }: Pro
                   const group = groupById(state.groups, tx.groupId)
                   const isIncome = tx.type === 'income'
                   const paid = isPaid(state, key, tx)
-                  const hasMeta = tx.paymentMethod === 'credit' || Boolean(tx.installment)
+                  const hasMeta =
+                    tx.paymentMethod === 'credit' ||
+                    Boolean(tx.installment) ||
+                    Boolean(tx.dueDate) ||
+                    Boolean(tx.incomeKind)
                   return (
                     <tr key={key} className={selectedKeys.has(key) ? 'row-selected' : ''}>
                       <td className="col-select">
@@ -376,6 +388,22 @@ export function Transactions({ month, onNewTransaction, onEditTransaction }: Pro
                                   {tx.installment.number}/{tx.installment.total}
                                 </span>
                               )}
+                              {tx.dueDate && (
+                                <span
+                                  className="tx-tag"
+                                  title={`${isIncome ? 'Recebimento' : 'Vencimento'}: ${formatFullDate(
+                                    tx.dueDate,
+                                  )}`}
+                                >
+                                  <Icon name="calendar" size={11} />
+                                  {isIncome ? 'Recebe' : 'Vence'} {formatDate(tx.dueDate)}
+                                </span>
+                              )}
+                              {tx.incomeKind && (
+                                <span className="tx-tag" title="Tipo de receita">
+                                  {tx.incomeKind === 'fixed' ? 'Fixa' : 'Não fixa'}
+                                </span>
+                              )}
                             </div>
                           )}
                         </div>
@@ -403,11 +431,17 @@ export function Transactions({ month, onNewTransaction, onEditTransaction }: Pro
                       <td className="col-status">
                         <div className="status-cell">
                           <Badge tone={paid ? 'success' : 'warning'} dot>
-                            {paid ? 'Pago' : 'Pendente'}
+                            {isIncome ? (paid ? 'Recebido' : 'Pendente') : paid ? 'Pago' : 'Pendente'}
                           </Badge>
                           <IconButton
                             icon={paid ? 'clock' : 'check'}
-                            label={paid ? 'Marcar como pendente' : 'Marcar como pago'}
+                            label={
+                              paid
+                                ? 'Marcar como pendente'
+                                : isIncome
+                                  ? 'Marcar como recebido'
+                                  : 'Marcar como pago'
+                            }
                             onClick={() => togglePaid(row)}
                           />
                         </div>

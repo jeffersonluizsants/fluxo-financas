@@ -154,6 +154,7 @@ export function createSeedState(theme: Theme = 'light'): AppState {
     theme,
     accent: DEFAULT_ACCENT,
     themePreset: 'default',
+    investments: [],
   }
 }
 
@@ -169,6 +170,7 @@ export function createEmptyState(theme: Theme = 'light'): AppState {
     settings: { name: '', initialBalance: 0 },
     accent: DEFAULT_ACCENT,
     themePreset: 'default',
+    investments: [],
     theme,
   }
 }

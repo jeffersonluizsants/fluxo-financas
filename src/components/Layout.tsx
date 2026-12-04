@@ -17,6 +17,7 @@ interface NavItem {
 const NAV_ITEMS: NavItem[] = [
   { route: 'dashboard', label: 'Dashboard', icon: 'dashboard' },
   { route: 'lancamentos', label: 'Lançamentos', icon: 'list' },
+  { route: 'investimentos', label: 'Investimentos', icon: 'investments' },
   { route: 'grupos', label: 'Grupos de gastos', icon: 'folder' },
   { route: 'previsao', label: 'Previsão financeira', icon: 'trend' },
   { route: 'assistente', label: 'Assistente', icon: 'sparkles' },
@@ -33,6 +34,11 @@ const PAGE_META: Record<Route, { title: string; subtitle: string; showMonth: boo
     title: 'Lançamentos',
     subtitle: 'Registre, filtre e organize suas receitas e despesas.',
     showMonth: true,
+  },
+  investimentos: {
+    title: 'Investimentos',
+    subtitle: 'Acompanhe sua carteira e simule seus próximos passos.',
+    showMonth: false,
   },
   grupos: {
     title: 'Grupos de gastos',

@@ -8,12 +8,21 @@ import {
   useState,
   type ReactNode,
 } from 'react'
-import type { AppState, Group, Settings, Theme, Transaction, TransactionInput } from './types'
+import type {
+  AppState,
+  Group,
+  Investment,
+  Settings,
+  Theme,
+  Transaction,
+  TransactionInput,
+} from './types'
 import { createEmptyState, createSeedState } from './lib/seed'
 import { uid } from './lib/id'
 import { setMoneyHidden } from './lib/money'
 import { DEFAULT_ACCENT, isValidHex, applyAccent } from './lib/color'
 import { applyThemePreset, isValidThemePreset } from './lib/theme'
+import { normalizeInvestmentType } from './lib/investments'
 import { ApiError, api, type SessionUser } from './lib/api'
 
 export const STORAGE_KEY = 'fluxo.state.v1'
@@ -74,6 +83,28 @@ export function isValidState(value: unknown): value is AppState {
   })
   if (!groupsOk) return false
 
+  if (v.investments !== undefined) {
+    if (!Array.isArray(v.investments)) return false
+    const investmentsOk = v.investments.every((item) => {
+      if (!item || typeof item !== 'object') return false
+      const inv = item as Record<string, unknown>
+      return (
+        typeof inv.id === 'string' &&
+        typeof inv.name === 'string' &&
+        typeof inv.type === 'string' &&
+        typeof inv.invested === 'number' &&
+        Number.isFinite(inv.invested) &&
+        inv.invested >= 0 &&
+        typeof inv.current === 'number' &&
+        Number.isFinite(inv.current) &&
+        inv.current >= 0 &&
+        typeof inv.date === 'string' &&
+        /^\d{4}-\d{2}-\d{2}$/.test(inv.date)
+      )
+    })
+    if (!investmentsOk) return false
+  }
+
   return v.transactions.every((item) => {
     if (!item || typeof item !== 'object') return false
     const t = item as Record<string, unknown>
@@ -88,7 +119,10 @@ export function isValidState(value: unknown): value is AppState {
       typeof t.groupId !== 'string' ||
       (t.priority !== 'priority' && t.priority !== 'non_priority') ||
       (t.recurrence !== 'once' && t.recurrence !== 'monthly') ||
-      (t.paymentMethod !== undefined && t.paymentMethod !== 'debit' && t.paymentMethod !== 'credit')
+      (t.paymentMethod !== undefined && t.paymentMethod !== 'debit' && t.paymentMethod !== 'credit') ||
+      (t.dueDate !== undefined &&
+        (typeof t.dueDate !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(t.dueDate))) ||
+      (t.incomeKind !== undefined && t.incomeKind !== 'fixed' && t.incomeKind !== 'variable')
     ) {
       return false
     }
@@ -156,12 +190,56 @@ function normalizeState(state: AppState): AppState {
       }
     }
 
+    const dueDate =
+      typeof t.dueDate === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(t.dueDate)
+        ? t.dueDate
+        : undefined
+    const incomeKind =
+      t.type === 'income' && (t.incomeKind === 'fixed' || t.incomeKind === 'variable')
+        ? t.incomeKind
+        : undefined
+
     return {
       ...withGroup,
       paymentMethod: (t.paymentMethod === 'credit' ? 'credit' : 'debit') as Transaction['paymentMethod'],
+      ...(dueDate ? { dueDate } : {}),
+      ...(incomeKind ? { incomeKind } : {}),
       ...(installment ? { installment } : {}),
     }
   })
+
+  const investments: Investment[] = Array.isArray(state.investments)
+    ? state.investments.map((item) => {
+        const raw = item as Partial<Investment>
+        const invested = Number.isFinite(raw.invested) ? Math.max(0, raw.invested as number) : 0
+        const current = Number.isFinite(raw.current) ? Math.max(0, raw.current as number) : 0
+        const date =
+          typeof raw.date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(raw.date)
+            ? raw.date
+            : new Date().toISOString().slice(0, 10)
+        return {
+          id: typeof raw.id === 'string' && raw.id ? raw.id : uid(),
+          name:
+            typeof raw.name === 'string' && raw.name.trim()
+              ? raw.name.trim().slice(0, 80)
+              : 'Investimento',
+          type: normalizeInvestmentType(raw.type),
+          institution:
+            typeof raw.institution === 'string' && raw.institution.trim()
+              ? raw.institution.trim().slice(0, 80)
+              : undefined,
+          invested,
+          current,
+          date,
+          notes:
+            typeof raw.notes === 'string' && raw.notes.trim()
+              ? raw.notes.trim().slice(0, 500)
+              : undefined,
+          createdAt:
+            typeof raw.createdAt === 'string' ? raw.createdAt : new Date().toISOString(),
+        }
+      })
+    : []
 
   const payments: Record<string, boolean> = {}
   if (state.payments && typeof state.payments === 'object') {
@@ -188,6 +266,7 @@ function normalizeState(state: AppState): AppState {
     theme: state.theme === 'dark' ? 'dark' : 'light',
     accent: isValidHex(state.accent) ? state.accent : DEFAULT_ACCENT,
     themePreset: isValidThemePreset(state.themePreset) ? state.themePreset : 'default',
+    investments,
   }
 }
 
@@ -214,6 +293,9 @@ interface StoreContextValue {
   addGroup: (input: Omit<Group, 'id'>) => void
   updateGroup: (id: string, patch: Partial<Omit<Group, 'id'>>) => void
   deleteGroup: (id: string) => void
+  addInvestment: (input: Omit<Investment, 'id' | 'createdAt'>) => void
+  updateInvestment: (id: string, patch: Partial<Omit<Investment, 'id' | 'createdAt'>>) => void
+  deleteInvestment: (id: string) => void
   updateSettings: (patch: Partial<Settings>) => void
   setTheme: (theme: Theme) => void
   setAccent: (accent: string) => void
@@ -560,6 +642,30 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     })
   }, [])
 
+  const addInvestment = useCallback((input: Omit<Investment, 'id' | 'createdAt'>) => {
+    setState((s) => ({
+      ...s,
+      investments: [
+        ...s.investments,
+        { ...input, id: uid(), createdAt: new Date().toISOString() },
+      ],
+    }))
+  }, [])
+
+  const updateInvestment = useCallback(
+    (id: string, patch: Partial<Omit<Investment, 'id' | 'createdAt'>>) => {
+      setState((s) => ({
+        ...s,
+        investments: s.investments.map((item) => (item.id === id ? { ...item, ...patch } : item)),
+      }))
+    },
+    [],
+  )
+
+  const deleteInvestment = useCallback((id: string) => {
+    setState((s) => ({ ...s, investments: s.investments.filter((item) => item.id !== id) }))
+  }, [])
+
   const updateSettings = useCallback((patch: Partial<Settings>) => {
     setState((s) => ({ ...s, settings: { ...s.settings, ...patch } }))
   }, [])
@@ -636,6 +742,9 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       addGroup,
       updateGroup,
       deleteGroup,
+      addInvestment,
+      updateInvestment,
+      deleteInvestment,
       updateSettings,
       setTheme,
       setAccent,
@@ -667,6 +776,9 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       addGroup,
       updateGroup,
       deleteGroup,
+      addInvestment,
+      updateInvestment,
+      deleteInvestment,
       updateSettings,
       setTheme,
       setAccent,

@@ -18,6 +18,7 @@ export function buildInstallments(
 ): TransactionInput[] {
   const perParcel = round2(amount / count)
   let allocated = 0
+  const { dueDate, ...baseWithoutDueDate } = base
 
   return Array.from({ length: count }, (_, index) => {
     const number = index + 1
@@ -25,7 +26,10 @@ export function buildInstallments(
     allocated = round2(allocated + value)
 
     return {
-      ...base,
+      ...baseWithoutDueDate,
+      ...(dueDate
+        ? { dueDate: dateInMonth(addMonths(monthOf(dueDate), index), dayOf(dueDate)) }
+        : {}),
       amount: value,
       date: dateInMonth(addMonths(monthOf(date), index), dayOf(date)),
       installment: { id: planId, number, total: count },
