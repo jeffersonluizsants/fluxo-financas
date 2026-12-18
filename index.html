@@ -32,28 +32,44 @@
       } catch (e) {}
     </script>
     <script>
-      // Se o navegador mantiver um HTML antigo após uma publicação, o bundle
-      // com hash antigo pode não existir mais. Tenta buscar o HTML atualizado
-      // uma única vez antes de deixar a tela vazia.
-      window.addEventListener(
-        'error',
-        function (event) {
-          var element = event.target
-          var isModule = element instanceof HTMLScriptElement && element.type === 'module'
-          var isStylesheet = element instanceof HTMLLinkElement && element.rel === 'stylesheet'
-          if (!isModule && !isStylesheet) return
+      // Só os arquivos do build podem disparar a recuperação, nunca fontes externas.
+      (function () {
+        var url = new URL(window.location.href)
+        // O módulo remove o parâmetro da barra de endereço ao iniciar.
+        if (url.searchParams.has('__fluxo_asset_retry')) return
 
-          var url = new URL(window.location.href)
-          if (url.searchParams.has('__fluxo_asset_retry')) return
+        function retry(event) {
+          var element = event.target
+          if (!(element instanceof Element)) return
+          if (!element.matches('script[type="module"][src^="/assets/"], link[rel="stylesheet"][href^="/assets/"]')) return
+
+          window.removeEventListener('error', retry, true)
           url.searchParams.set('__fluxo_asset_retry', String(Date.now()))
           window.location.replace(url.href)
-        },
-        true,
-      )
+        }
+
+        window.addEventListener('error', retry, true)
+        window.addEventListener('load', function () {
+          window.removeEventListener('error', retry, true)
+        })
+      })()
     </script>
   </head>
   <body>
-    <div id="root"></div>
+    <div id="root">
+      <noscript>Ative o JavaScript para abrir o Fluxo.</noscript>
+      <div id="boot-fallback" hidden role="alert" style="text-align: center; margin: 20vh 1rem; font: 1rem system-ui">
+        <p>O Fluxo está demorando para abrir. Verifique sua conexão.</p>
+        <button type="button" onclick="window.location.reload()">Tentar novamente</button>
+      </div>
+    </div>
+    <script>
+      // O React substitui este aviso assim que a interface inicia.
+      setTimeout(function () {
+        var fallback = document.getElementById('boot-fallback')
+        if (fallback) fallback.hidden = false
+      }, 8000)
+    </script>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

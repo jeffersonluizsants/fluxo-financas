@@ -370,18 +370,18 @@ app.use('/api', (req, res) => {
 
 // ------------------------------ Front-end ------------------------------
 
-const hasBuild = fs.existsSync(path.join(distDir, 'index.html'))
+const indexFile = path.join(distDir, 'index.html')
 
-if (hasBuild) {
-  app.use(
-    express.static(distDir, {
-      index: false,
-      maxAge: '1h',
-      setHeaders(res, filePath) {
-        if (filePath.endsWith('index.html')) res.setHeader('Cache-Control', 'no-cache')
-      },
-    }),
-  )
+if (fs.existsSync(indexFile)) {
+  // No Vercel, builds diferentes podem ter a mesma data e tamanho. Com send()
+  // o ETag depende do conteúdo, sem validar o HTML antigo pela data do arquivo.
+  const indexHtml = fs.readFileSync(indexFile, 'utf8')
+  const sendIndex = (req, res) => {
+    res.set('Cache-Control', 'no-store').type('html').send(indexHtml)
+  }
+
+  app.get(['/', '/index.html'], sendIndex)
+  app.use(express.static(distDir, { index: false, maxAge: '1h' }))
 
   app.use((req, res, next) => {
     if (req.method !== 'GET' && req.method !== 'HEAD') return next()
@@ -392,8 +392,7 @@ if (hasBuild) {
       res.status(404).type('text/plain').send('Asset não encontrado.')
       return
     }
-    res.setHeader('Cache-Control', 'no-cache')
-    res.sendFile(path.join(distDir, 'index.html'))
+    sendIndex(req, res)
   })
 } else {
   app.get('/', (req, res) => {
