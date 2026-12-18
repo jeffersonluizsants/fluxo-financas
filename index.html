@@ -31,6 +31,26 @@
         document.documentElement.style.colorScheme = theme
       } catch (e) {}
     </script>
+    <script>
+      // Se o navegador mantiver um HTML antigo após uma publicação, o bundle
+      // com hash antigo pode não existir mais. Tenta buscar o HTML atualizado
+      // uma única vez antes de deixar a tela vazia.
+      window.addEventListener(
+        'error',
+        function (event) {
+          var element = event.target
+          var isModule = element instanceof HTMLScriptElement && element.type === 'module'
+          var isStylesheet = element instanceof HTMLLinkElement && element.rel === 'stylesheet'
+          if (!isModule && !isStylesheet) return
+
+          var url = new URL(window.location.href)
+          if (url.searchParams.has('__fluxo_asset_retry')) return
+          url.searchParams.set('__fluxo_asset_retry', String(Date.now()))
+          window.location.replace(url.href)
+        },
+        true,
+      )
+    </script>
   </head>
   <body>
     <div id="root"></div>

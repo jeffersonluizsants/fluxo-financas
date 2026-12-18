@@ -385,6 +385,13 @@ if (hasBuild) {
 
   app.use((req, res, next) => {
     if (req.method !== 'GET' && req.method !== 'HEAD') return next()
+    // Um asset com hash antigo não existe na versão atual. Não entregue o
+    // index.html com status 200/MIME text/html no lugar do JavaScript/CSS:
+    // isso causa tela em branco quando o navegador usa um HTML em cache.
+    if (req.path.startsWith('/assets/')) {
+      res.status(404).type('text/plain').send('Asset não encontrado.')
+      return
+    }
     res.setHeader('Cache-Control', 'no-cache')
     res.sendFile(path.join(distDir, 'index.html'))
   })
